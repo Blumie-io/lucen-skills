@@ -27,7 +27,7 @@ Additive across days: `views`, `engaged_views`, `estimated_minutes_watched`,
 
 Not additive: `average_view_duration` (seconds) and `average_view_percentage`.
 Never sum or average them across days. A period's average view duration is
-`estimated_minutes_watched * 60 / views` over the period. A period's average view
+`estimated_minutes_watched * 60 / engaged_views` over the period. A period's average view
 percentage cannot be rebuilt (video length is not available under this scope).
 
 `views` counts a view from the first frame since 2025-04-30. `engaged_views` is the
