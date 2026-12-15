@@ -28,7 +28,7 @@ engineering schemas; they are not regular gold reporting inputs.
 | `gold_mercadolibre_cancellations` | cancellation | Cancelled orders |
 | `gold_mercadolibre_pack_split_lineage` | pack / order | Split-pack lineage |
 | `gold_mercadolibre_items` | item | Item catalog |
-| `gold_mercadolibre_order_geography` | order | Order geo grain |
+| `gold_mercadolibre_order_geography` | order | Shipment id, logistics type (Flex) and delivery province/city of each order; see "Shipments, Flex and delivery zone" |
 
 `gold_mercadolibre_financial_events_daily` is an engineering diagnostic model,
 not a regular gold report. It publishes invoice-event audit detail into the
@@ -104,6 +104,53 @@ provider definitions above. Detailed evidence belongs in engineering audit facts
 Pre-aggregate audit facts before joining sales; their charges must
 not be deducted from provider net again. Ads facts do not replace sales facts.
 
+## Shipments, Flex and delivery zone
+
+Use `gold_mercadolibre_order_geography` (one row per order) for shipment counts and delivery
+zones. Flex is `logistic_type = 'self_service'`; other values (`xd_drop_off`,
+`cross_docking`, `drop_off`, `fulfillment`, `default`) are other logistics. The delivery zone
+is `province_name` (and `city_name` for a finer cut): the names of the delivery destination,
+never the buyer's residence, and never a street, number, postal code or coordinates.
+
+- **Count shipments, not orders.** `current_shipping_id` is the shipment of the order. Two
+  orders of one pack can share it, so a shipment count is
+  `COUNT(DISTINCT current_shipping_id)`; `COUNT(*)` counts orders. Filter paid orders with
+  `order_status`, and by date with `order_date`.
+- **Always report coverage with the answer.** `logistic_type` is NULL while the type is
+  unknown: the shipment was not read yet or could not be read, or the order has no shipment
+  (`geography_availability` is `no_forward_shipment`, `not_enriched` or `partial`). Give
+  `COUNTIF(logistic_type IS NOT NULL) / COUNT(*)` for the same filter. An unknown type is
+  not "not Flex". When coverage is below 100%, the Flex count is a floor ("at least N"),
+  never a total, and say how many orders have no known type.
+- **Unknown zone.** A Flex shipment whose `province_name` is NULL is counted under
+  `COALESCE(province_name, 'Unknown zone')`, so the zones add up to the distinct Flex total.
+  Report how many Flex shipments have a known zone.
+- **Split orders.** An order that ships in two packages carries one shipment id; the second
+  package is not on the row. Say that the count can miss it.
+- **Mixed.** Where `logistic_type` is `mixed`, the order's shipments have different types, so
+  some of them may be Flex. Like an unknown type, it is neither Flex nor "not Flex": leave it
+  out of the Flex count, report how many orders are `mixed`, and keep calling the Flex count a
+  floor when there are any.
+- **Province and postal code.** In `gold_mercadolibre_order_geography`, `province_code` is
+  the destination province code (ISO 3166-2 in Argentina, `AR-C` for CABA) and the cleanest
+  key to group zones by. It and `postal_code` are NULL only when the order is not enriched
+  yet, its shipments disagree or none resolve (see `province_resolution_status`). Only the
+  `gold_mercadolibre_order_geography_compat` view (built from the webhook flow) leaves
+  `province_code`, `postal_code`, `city_id`, `raw_province_ids` and the fetched/refresh
+  columns NULL, and its `geography_is_due` is NULL, not FALSE; group that view by
+  `province_name` instead.
+
+Example, Flex shipments of paid orders by zone for one month:
+
+```sql
+SELECT COALESCE(province_name, 'Unknown zone') AS zone,
+       COUNT(DISTINCT current_shipping_id) AS flex_shipments
+FROM `{client}_gold.gold_mercadolibre_order_geography`
+WHERE logistic_type = 'self_service' AND order_status = 'paid'
+  AND order_date BETWEEN '2026-10-01' AND '2026-10-31'
+GROUP BY zone
+```
+
 ## Attribution
 
 Product Ads delivery and MercadoLibre orders are separate. There is no
@@ -116,3 +163,4 @@ paid-click attribution window tying an order to an ad in these gold tables.
 | Daily sales | `gold_mercadolibre_sales_daily` |
 | Ads spend | `gold_mercadolibre_ads_campaign_performance` |
 | Cancellations | `gold_mercadolibre_cancellations` |
+| Flex shipments by zone | `gold_mercadolibre_order_geography` |

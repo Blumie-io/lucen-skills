@@ -1,7 +1,6 @@
 # Demo / synthetic gold
 
-Used by bundled templates (`paid-marketing-overview`, `poc-demo`) and orgs
-that still have the four-table synthetic paid model. Real pack orgs use
+Used by orgs that still have the four-table synthetic paid model. Real pack orgs use
 `gold_meta_ads_*` / `gold_google_ads_*` instead — call `get_data_guide` for
 those connectors.
 

@@ -4,6 +4,8 @@
 |---|---|
 | Put a moving average or a second metric in a separate widget because "y only takes one column" | Add a second entry to y[] — each gets its own color, label and legend row (two or more `y` default to `chart: "line"` with the legend on) |
 | Add a constant "target" column in SQL and plot it as a fake series to draw a threshold line | `reference_lines` on the widget |
+| Give a KPI `trend` query its own `grain` param, or put a table `sparkline` column in a `group_by` table | Use a daily series query without `grain` for the trend; keep sparkline tables ungrouped |
+| Write platform display names in SQL (`CASE source WHEN 'meta_marketing' THEN 'Meta Ads' ...`) | Return the connector key and set `type: "source"` on the table column or `source_icons: true` on the chart |
 | Put SQL in the page spec | `save_query` → pin `query_version_id` |
 | Nest `row` inside `row` | `row` → `stack` → `row` |
 | Nest `stack` inside `stack` | Flatten or insert a `row` |

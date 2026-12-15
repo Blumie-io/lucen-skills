@@ -37,10 +37,24 @@ What is the user trying to see?
 │              (column name has pct/percent/share/rate, or values sum ~100 / ~1)
 │              → pie  (donut: true if you want a hole)
 │              Never pie for ranking, time, or more than 8 categories.
+│         └─ many items (more than 8) of very different sizes, the user wants
+│              the share of the whole and the big ones to stand out, all
+│              values ≥ 0 → treemap  (color_by to group tiles, limit up to 30;
+│              the widget folds the rest into one "Other · N" tile)
+│
+├─ Relationship between two measures across items (results vs cost per result)
+│    └─ scatter  (name = item column, x and y = the two measures)
+│         size → a third measure as dot area; series → colour by a column;
+│         reference_lines → an average or a target on either axis
+│         at most 200 dots: more than that → table, or cap in SQL
 │
 ├─ Conversion through an ordered pipeline (impressions → clicks → purchases)
 │    └─ funnel
 │         steps: ColumnSpec[] (min 2) from a **single result row**
+│
+├─ Where the money goes: sales minus costs down to what is left
+│    └─ waterfall  (steps with kind start / plus / minus / total, from ONE result row;
+│         the total is computed, a null step reads "not set" and the total is partial)
 │
 ├─ Which ad creatives, products, or catalog items are working (the user wants to SEE them)
 │    └─ gallery
@@ -83,8 +97,14 @@ See [layout-recipes.md](layout-recipes.md) for the JSON.
 | Time on X | `bar` as the first choice | `timeseries` |
 | "Show me the creatives" | `table` of ad names | `gallery` (ad-grain for meta; item/product-grain for mercadolibre/tiendanube) |
 | Ranking a long list of names | `pie` | `bar` (horizontal is easier to scan; vertical is fine — never truncate names in SQL) |
-| >8 categories as a share | `pie` | `bar` (`limit` 8–15, applied by the executor) or `table` |
+| >8 categories as a share | `pie` | `treemap` (the big ones stand out), `bar` (`limit` 8–15, applied by the executor) or `table` |
+| Time on X | `scatter` | `timeseries` |
+| More than 200 items on a scatter | `scatter` | `table`, or `ORDER BY` + `LIMIT 200` in SQL |
+| Negative values | `treemap` | `bar` or `table` (a treemap cannot draw a negative area) |
 | vs previous period | extra SQL | page `comparison` + KPI `compare: true`. Pick the mode: month-to-date or "mes anterior" → `previous_calendar_period`; rolling N-day window → `previous_period`; seasonality → `previous_year`. Set the param `default` to match; do not leave `previous_period` for a monthly summary |
+| Many rows or a time series as waterfall steps | `waterfall` | `table` or `timeseries` (a waterfall reads one row) |
 | Cost / CPA / ACOS KPI | default `direction` | `lower_is_better` |
 | Threshold colouring (ACOS > 100%) | hex `"red"` | `emphasis` + `means: "bad"` |
 | Fixed target or threshold line | extra SQL column | `reference_lines` |
+
+For "is this number moving?" add a KPI `trend`; for "which rows are moving?" add a table column with `type: "sparkline"`.

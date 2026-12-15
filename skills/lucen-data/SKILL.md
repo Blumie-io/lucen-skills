@@ -6,7 +6,7 @@ description: >-
   their business data, metrics, dashboards, SQL over their warehouse, saved
   queries, or gold-layer tables. Requires the Lucen MCP server to be connected
   (read scope to query; write scope to save queries or draft pages).
-skill_version: 2026-09-23
+skill_version: 2026-11-30
 # Keep skill_version in sync with `_LUCEN_DATA_SKILL_VERSION` in
 # platform/src/lucen_platform/ai/mcp/server.py — the MCP `instructions` field
 # reads that constant and tells users to re-install when their local skill
@@ -22,6 +22,10 @@ at a time — the org named by `org_id` for that call, or the sole org when the
 connection authorizes only one. A single connection can authorize more than one
 organization; call `list_organizations` to see which. Publishing a page is always a human click in the
 Lucen portal; MCP only writes drafts.
+
+Call `list_brands` to see the organization's brands (its end clients) and the
+provider account ids connected to each; use the brand `slug` as `client=` in
+`list_pages` and the `brand_id` in `create_alert`.
 
 Requires the **Lucen MCP server** to be connected. If tools are missing, the
 user reconnects from the Lucen portal (AI tools) or with `/mcp` in Claude Code.
@@ -246,7 +250,16 @@ if it differs from what `get_server_info` returned, ask the user to restart the 
 
 Data freshness: if the user asks again, or more than 4 hours passed, or the calendar
 day changed since your last call, call the tool again. Never answer from an earlier
-result. Quote `data_as_of` when you report numbers. Call `get_data_freshness` before
+result. Quote `data_as_of` when you report numbers. When a source looks broken or a
+number is missing, call `get_source_status` first: it names the connection that failed,
+a catalog `reason_code` (never raw provider errors; `managed_by_support` when Lucen
+manages the credential), `client_action` `reconnect` with a portal link or `contact_support`
+when the client cannot reconnect. To connect a missing source or fix a broken
+one, call `connect_source` and give the user the link it returns (it names the org the link
+is for; the user needs that org selected in the portal). Clients that support MCP Apps
+also render the result as a card with one button; still give the user the link in your reply.
+Never ask for a credential in chat.
+Then call `get_data_freshness` before
 concluding a number is wrong. Pass `fresh: true` on `run_query` / `run_bigquery` when
 the user explicitly asks to refresh.
 
@@ -270,6 +283,25 @@ Hard rules that belong here because they are data-binding, not visual:
   of daily ratios.
 - `upsert_page` writes a **draft** only. Pages stay drafts until a person
   publishes them in the Lucen portal.
+
+## Monitor alerts and budgets
+
+A client uses the draft query alert path below. The metric-rule and budget tools are a separate path.
+
+`create_alert` is the only tool that creates an alert.
+
+- Without a Monitor rule, it behaves as before: a draft query alert. Show the preview (`current_value`, `would_fire_now`) and call `activate_watch` after the user agrees. `confirm` does not apply to that draft. `delivery_channel_id` is required.
+- With a Monitor rule, pass `metric`, `op` and `value` (or `conditions`) and the brand, campaign, ad set or ad, by id or by name. The tool returns a preview with the current value and whether it would fire now, and writes nothing until `confirm` is true. A KPI widget (`page_id` and `widget_id`) stays a query alert.
+- `list_alerts` and `get_alert` cover metric alerts, budget pacing alerts, and query alerts (the legacy threshold watches). Reports are not alerts.
+- `update_alert`, `delete_alert`, `snooze_alert` (presets `day`, `week`, `until`, `pause`), `resume_alert` and `set_alert_recipients` also preview until `confirm` is true. Recipients default to the caller. Slack channels are checked against the organization's bot.
+- If a name matches more than one brand, campaign, ad set or ad, the tool returns the candidates and does not guess. Pass the id.
+- `activate_watch` is the step that makes a draft query alert live. `create_report` is unchanged.
+
+Budget tools are not available to a client account yet and answer an error:
+
+- `get_pacing_summary` is every brand in one summary. `get_brand_pacing` is one brand's tree. Call it once per brand. Both are cached for a few minutes per organization, brand and day. A warehouse failure comes back as `spend_status: unavailable` and is not cached.
+- `upsert_budget`, `delete_budget`, `copy_budget_to_next_period` and `set_budget_pace_alert` preview until `confirm` is true. A budget preview is the old and new amount, period and phases. A calendar month copies the next calendar month. Any other flight copies the same number of days, starting the day after it ends. Phase days scale and weights stay.
+- Overlapping periods, phase weights that do not sum to 100, and an ad account that is not on the brand are rejected, the same as the budget sheet.
 
 ## Tool details
 
@@ -355,7 +387,18 @@ not as a substitute for `list_tables`.
 ## When something fails
 
 - `401` / auth errors → the user needs to re-authenticate the Lucen MCP
-  server (in Claude Code: `/mcp` → Authenticate).
+  server (in Claude Code: `/mcp` → Authenticate). With a service key
+  (`lucen_sk_...`), a 401 means the key was copied incompletely or
+  mistyped, revoked or expired, or service keys are not enabled for the
+  organization: tell the user; do not re-authenticate.
+- "This tool needs a person behind the connection" → this connection uses a
+  service key, which can only read. Answer with the read tools; for pages,
+  alerts or saving a query, the user connects with their own Lucen account.
+- A `run_bigquery`, `run_query` or `compare_entities` answer with reason
+  `service_key_daily_budget` → this service key used its queries for today.
+  Stop querying and tell the user when it resets (`resets_at`, UTC).
+- An answer with reason `service_key_revoked` → the service key was revoked
+  during the session. Tell the user; do not retry.
 - "This connection is authorized for read-only access" → the token predates
   write support. The user reconnects the MCP server (`/mcp`, re-authenticate)
   and approves the write scope on the consent screen.

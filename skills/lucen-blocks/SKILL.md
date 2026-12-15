@@ -43,7 +43,8 @@ built.
 
 Intent words that must change the widget, not just the title: *creativos,
 creatividades, anuncios, piezas, imágenes, creatives, ads* → `gallery` (ad-grain
-query, `media_id = creative_id`). *Embudo, funnel* → `funnel`. *Evolución,
+query, `media_id = creative_id`). *Embudo, funnel* → `funnel`. *A dónde va la plata, cascada,
+desglose de plata, where does the money go, waterfall* → `waterfall` (one-row query). *Evolución,
 tendencia, por día, over time* → `timeseries`.
 
 ## Authoring loop
@@ -57,6 +58,8 @@ tendencia, por día, over time* → `timeseries`.
 **Access.** `get_page` returns `my_role` (`view`, `edit` or `full`). With `view` you get the published version only, and `upsert_page` answers 403 "you need edit access": tell the user to ask a Full holder for edit access instead of retrying.
 
 **Which page.** Every page in Lucen shows a copyable ID next to its title. When the user pastes one (a UUID, or its first 8 characters), pass it as `page_id` to `get_page` and `upsert_page` instead of `slug` (and as `page_id` to `create_alert` and `create_report`), and do not look the page up by title: titles repeat (an agency has a "Meta Ads" page under each client). A `page_id` also names its org, so `org_id` can be omitted. Without an ID, `list_pages` gives each page's `path` (`["Client A", "Meta Ads"]`); when two pages share a title, name them by path and ask which one.
+
+**Client.** A page can belong to one of the org's clients. `upsert_page` and `list_pages` take `client` (a client's name or slug; `none` clears it on `upsert_page` and lists pages without one on `list_pages`). An unknown client is an error that lists the real ones, never "no client", so fix the name instead of retrying. A sub-page always has its parent's client: to change it, change the top-level page. With `client` set, `list_pages` returns that client's pages, each marked `client_match` `own`.
 
 `upsert_page` takes exactly one of `spec` or `patch`. `patch` requires `slug` or `page_id`. Ops are keyed by node `id`: `set` (title/subtitle/span/height), `remove`, `move`, `insert`, `replace`, `set_page`. A patch copies the rest of the tree, so an unrelated widget cannot disappear.
 
@@ -95,8 +98,8 @@ There is **no** `style` / `css` / `className` field. `"red"` is invalid — use 
 ```
 
 Add `select` / `multi_select` controls for any dimension the page should slice
-(channel, campaign, product). Ship `options` when the values are known and stable;
-leave `options` empty only when a dimension cache will fill them. Every widget's
+(channel, campaign, product). Ship `options` when the values are known and stable; use `options_from`
+(a gold table and column) when they are the org's own data and differ per org. Every widget's
 query must declare the same param name, or list it in `data.ignores`.
 
 KPIs with `compare: true` (default) get “↑ 12.6% vs prev 30d” for free — the executor re-runs the query on the shifted window. Set `value.direction` to `higher_is_better`, `lower_is_better`, or `neutral`.
@@ -242,7 +245,11 @@ for the exact shape.
 
 ## Widget cheat sheet
 
-See [references/widget-catalog.md](references/widget-catalog.md).
+See [references/widget-catalog.md](references/widget-catalog.md). A KPI can draw a
+`trend` line from a saved series query, and a table column can be `type: "sparkline"`
+(an array cell); both are in the catalog under `## kpi` and `## table`.
+
+A table column with `type: "source"`, and `source_icons: true` on `pie` or on `bar` / `timeseries` with `series`, show the logo and display name of a connector key. Return the key from SQL (`meta_marketing`, `google_ads`), never a display name.
 
 ## Layout recipes
 

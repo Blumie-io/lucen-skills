@@ -2,7 +2,7 @@
 
 ## Tables and grain
 
-Prefix `gold_google_analytics_`. Every performance fact has a matching
+Prefix `gold_google_analytics_`. Each daily traffic fact has a matching
 `<grain>_events_daily` and `<grain>_key_event_pivot_daily`.
 
 | Table | Grain after property / date |
@@ -28,9 +28,15 @@ Prefix `gold_google_analytics_`. Every performance fact has a matching
 | `gold_google_analytics_property_current` | Current property metadata |
 | `gold_google_analytics_event_catalog_current` | Current event catalog |
 
+| Table | Grain and use |
+|---|---|
+| `gold_google_analytics_property_ecommerce_daily` | Property / day. GA4 purchases, transactions, revenue and refunds in the reported currency |
+| `gold_google_analytics_property_users_weekly` | Property / closed Monday–Sunday week. Native unique users |
+| `gold_google_analytics_property_users_monthly` | Property / closed calendar month. Native unique users |
+
 Dates follow the property timezone.
 
-Each performance table has `*_events_daily` and `*_key_event_pivot_daily`
+Each daily traffic table has `*_events_daily` and `*_key_event_pivot_daily`
 siblings. Full inventory:
 
 `gold_google_analytics_property_events_daily`

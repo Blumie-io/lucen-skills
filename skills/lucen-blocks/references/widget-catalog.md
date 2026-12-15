@@ -6,7 +6,13 @@ Precedence of param values is `page` control < widget `bind` < share `locked_par
 Every node also takes `id` (unique in the page) and `span` (1–12, default `12`,
 only meaningful inside a `row`). Every *widget* (not `divider`, `row`, or `stack`)
 additionally takes `title`, `subtitle` (one line carrying the insight, not a
-second title) and `height` (`sm|md|lg|xl`, default `md`).
+second title), `height` (`sm|md|lg|xl`, default `md`) and an optional `metric`
+(`{ default, options: [{ value, label }] }`). `metric` is a per-widget switch:
+the query must declare a STRING param named `metric`, and the executor binds the
+viewer's choice (or `default`) to `@metric`. A widget has at most two viewer
+controls, `grain` and `metric`. On a public share the choice rides
+`metric.<widget id>` in the URL, only when it differs from `default`, and a
+share lock beats it.
 
 # Page
 
@@ -55,6 +61,20 @@ Single number + optional period delta.
 | `value` | `ColumnSpec` (`column`, `label`, `format`, `decimals`, `direction`, optional `color`) |
 | `compare` | default `true` — needs page `comparison` param |
 | `title` | Shown as uppercase label |
+| `trend` | optional `{ query, x, column }`: a small trend line at the bottom right of the tile. `query` is a saved series query (one row per day, `ORDER BY` the `x` column ascending); `x` is its period column, `column` the value column. The query must take the same page params as any widget query, or the KPI lists them in `data.ignores`. The line follows the page date range and ignores the comparison period. Fewer than three points draws nothing. Colour follows the tile's change: success, danger, or grey when `direction` is `neutral` or comparison is off. No axis, label or tooltip |
+
+The trend shares a BigQuery job with another widget only when the query and the resolved params (`ignores`, `bind`) are equal; otherwise it is one extra job. A KPI has no grain toggle, so a trend query that declares `grain` is accepted only when the KPI sets `data.bind: {"grain": "day"}` (the page must declare that param) or the page declares a single-value `select` param named `grain` that the KPI does not list in `data.ignores`. A page `select` param named `grain` also applies to the KPI's own `data.query`, which must then take `grain` too; putting `grain` in `ignores` to avoid that makes the validator refuse the trend. The simplest route is a daily series query with no `grain` param.
+
+```json
+{
+  "type": "kpi",
+  "id": "kpi_cpl",
+  "title": "Cost per lead",
+  "data": { "query": "<kpi query id>" },
+  "value": { "column": "cost_per_lead", "format": "currency", "direction": "lower_is_better" },
+  "trend": { "query": "<daily series query id>", "x": "day", "column": "cost_per_lead" }
+}
+```
 
 Formats: `number|integer|compact|currency|currency_compact|percent|ratio|duration_sec|date|datetime|relative_time|text`.
 `percent` is a fraction in `[0,1]` (BigQuery `SAFE_DIVIDE`). `ratio` is a bare
@@ -74,12 +94,13 @@ locale; `text` is for dimensions.
 | `palette` | `lucen\|ocean\|mono\|org` (default `lucen`) |
 | `series_labels` | map series value → legend label. Only with `series`; rejected without it |
 | `series_colors` | map series value → `#RRGGBB` |
+| `source_icons` | default `false`. With `series`, draws the source logo beside each legend entry. The `series` values must be connector keys from the Lucen catalog (`meta_marketing`, `google_ads`, `tiktok_marketing`, `mercadolibre_ads`, ...); the entry text is the catalog display name, or the `series_labels` text when you set one. Rejected without `series`. An unknown value shows as plain text |
 | `x_label` / `y_label` | axis title overrides |
 | `emphasis` | only with `chart: "bar"` and no `series`. `when` includes `equals` / `not_equals`. Unmatched rows recede to the overflow slate (legend "Rest"), not the series accent. Do not use `means: "muted"` as a catch-all; that slot is a declared meaning. Max 4, first match wins |
 | `reference_lines` | list of { value, label?, means? }, max 4. Renders a dashed guide on the value axis (a horizontal line for a vertical chart, a vertical line for a `bar` with orientation: "horizontal"). means picks the same good/bad/warning/muted tone as emphasis; omit for a neutral guide |
 | `on_click` | `{ action: "set_param", param, value_from, mode, column? }` |
 | `height` | `sm\|md\|lg\|xl` |
-| `grain` | `{ default, options }`: time-grain toggle. `default` and every entry of `options` is one of `day`, `week`, `month`, `year`; `options` has 2 to 4 unique entries and includes `default`. Only valid when the widget's query declares a STRING param named `grain` (`params: [{"name": "grain", "type": "STRING", "default": "day"}]` on `save_query`); `upsert_page` rejects it otherwise. The viewer picks the grain with a Day / Week / Month / Year toggle (only your `options`), the executor binds the choice, or `default`, to `@grain`, and the x axis labels itself for that grain. The query must group at that grain, see the SQL below. `bind: {grain: ...}` beats the viewer, but needs a page param named `grain` (bind keys must be declared page params). Shared pages show the `default` and no toggle. Only `timeseries` supports it (not `bar`). Patch with `set` and `fields: {grain: {...}}`, or `fields: {grain: null}` to remove it; a `replace` that omits `grain` removes it |
+| `grain` | `{ default, options }`: time-grain toggle. `default` and every entry of `options` is one of `day`, `week`, `month`, `year`; `options` has 2 to 4 unique entries and includes `default`. Only valid when the widget's query declares a STRING param named `grain` (`params: [{"name": "grain", "type": "STRING", "default": "day"}]` on `save_query`); `upsert_page` rejects it otherwise. The viewer picks the grain with a Day / Week / Month / Year toggle (only your `options`), the executor binds the choice, or `default`, to `@grain`, and the x axis labels itself for that grain. The query must group at that grain, see the SQL below. `bind: {grain: ...}` beats the viewer, but needs a page param named `grain` (bind keys must be declared page params). On a public share the viewer can switch grain; the choice rides `grain.<widget id>` in the URL and is omitted when it is the `default`. Only `timeseries` supports it (not `bar`). Patch with `set` and `fields: {grain: {...}}`, or `fields: {grain: null}` to remove it; a `replace` that omits `grain` removes it |
 
 Grain-aware query (BigQuery). Ratios such as ROAS are `SAFE_DIVIDE` of the sums at the
 grouped grain, never an average of daily ratios:
@@ -114,7 +135,8 @@ and shows the full text on hover.
 emits `widgets[<id>].order` as sorted, capped row indices. Shared result rows
 are not mutated, so a `table` on the same query still sees every row. `limit`
 is `ge=1`. Also takes `legend`, `palette`, `series`, `stacked`, `series_labels`,
-`series_colors`, `x_label`, `y_label`, `emphasis`, `on_click`, `reference_lines`.
+`series_colors`, `source_icons`, `x_label`, `y_label`, `emphasis`, `on_click`, `reference_lines`.
+`source_icons` works as in `## timeseries` and needs `series`.
 `reference_lines` behaves identically to `## timeseries`'s entry: a dashed guide on
 the value axis, or a vertical guide when `orientation: "horizontal"`.
 
@@ -122,14 +144,141 @@ the value axis, or a vertical guide when `orientation: "horizontal"`.
 
 `category`, `value` (ColumnSpec), optional `donut` (default `false`), `legend`
 (default `false`), `limit` (`ge=1`), `palette`, `series_colors` (category value
-→ `#RRGGBB`), `on_click`.
+→ `#RRGGBB`), `on_click`, `source_icons` (default `false`).
+
+With `source_icons: true` the `category` values must be connector keys from the Lucen catalog; each legend entry and the slice tooltip show the source logo and its display name. Logos show only where the legend shows (`legend` not `false` and two or more slices). An unknown value shows as plain text.
 
 `limit` is applied by the executor (`widgets[<id>].order`). A pie has no `sort`,
 `x_label`, `y_label`, `series`, `stacked`, `emphasis`, or `series_labels`.
 
+## treemap
+
+Many items of very different sizes, drawn as tiles whose area is the value. Use it
+for the share of a whole when the big items should stand out. Required: `category`
+(tile name column) and `value` (`ColumnSpec`). Optional: `color_by` (column whose
+distinct values pick the tile colours), `limit`, `palette`, `on_click`.
+
+```json
+{
+  "type": "treemap",
+  "id": "spend_by_campaign",
+  "data": { "query": "q_campaigns" },
+  "category": "campaign_name",
+  "value": { "column": "spend", "format": "currency_compact" },
+  "color_by": "platform",
+  "limit": 12,
+  "on_click": { "action": "set_param", "param": "campaign" }
+}
+```
+
+- `limit` defaults to 12, range 1-30, and counts the "Other" tile. It is applied by
+  the widget in the browser, NOT by the executor (unlike `bar`, `pie`, `table` and
+  `gallery`). The widget keeps the top `limit - 1` rows by value and folds the rest
+  into one tile named `Other · N`, where N is the number of folded rows and the tile
+  area is their sum. Example: 20 rows and `limit: 12` give 11 named tiles plus
+  `Other · 9`. Do not also cap in SQL, or the Other tile loses its rows.
+- There is no `sort`. The widget always sorts by value, descending.
+- A treemap cannot draw a negative value. Rows with a negative, empty or non numeric
+  value are dropped before `limit` is applied, and a note under the chart says how
+  many were not shown. Clean the values in SQL when negatives are expected.
+- `color_by` set: tiles take palette colours by distinct value, in first-seen order of
+  the sorted rows, and a small legend lists them. Unset: every named tile uses the
+  first palette colour and there is no legend. The Other tile is always the muted
+  overflow colour.
+- A tile shows its label and value only when both fit. Smaller tiles show nothing
+  inside; the hover tooltip always carries the label, the value and the share.
+- `on_click` works on named tiles only. A click on the Other tile does nothing.
+
+## scatter
+
+The relationship between two measures across items, for example results against cost
+per result for each campaign. One dot per row. Required: `name` (column naming each
+dot), `x` and `y` (one `ColumnSpec` each, both numeric). Optional: `size`
+(`ColumnSpec`, drawn as dot AREA: a dot with 4 times the value is 2 times as wide, and
+omitting it gives one fixed dot size), `series` (column whose distinct values colour
+the dots), `palette`, `reference_lines`, `on_click`.
+
+```json
+{
+  "type": "scatter",
+  "id": "results_vs_cost",
+  "data": { "query": "q_campaigns" },
+  "name": "campaign_name",
+  "x": { "column": "results", "format": "integer" },
+  "y": { "column": "cost_per_result", "format": "currency", "direction": "lower_is_better" },
+  "size": { "column": "spend" },
+  "series": "platform",
+  "reference_lines": [{ "axis": "y", "value_from": "average", "label": "Average" }]
+}
+```
+
+- The legend shows whenever `series` is set. Without `series` every dot uses the first
+  palette colour and there is no legend.
+- `reference_lines` takes at most 4. Each has an `axis` (`x` or `y`), exactly one of
+  `value` (a number) or `value_from: "average"`, an optional `label` drawn on the line,
+  and an optional `means` tone. `average` is the plain mean of the dots that are drawn.
+- At most 200 dots are drawn: the first 200 valid rows in query order. A note under the
+  chart says how many were not shown. `ORDER BY` the most important rows first, and cap
+  in SQL when you can. This is applied by the widget in the browser, not by the executor.
+- Rows with a null or non numeric `x` or `y` are not drawn, and a note counts them. They
+  are dropped before the 200 cap and before the average is computed.
+- `on_click` takes `value_from` `column` (with `column`), `category` (reads the `name`
+  column) or `series` (needs `series` set).
+- `y.direction` is accepted but not drawn yet: it changes nothing on a scatter today.
+- The tooltip shows `name`, then `x`, `y` and `size`, each with its own format.
+
 ## funnel
 
 `steps: ColumnSpec[]` (min 2) from a **single result row**. Renderer derives % of first step and step-to-step conversion.
+
+## waterfall
+
+A money breakdown: sales down to what is left, one row per step. Reads the columns of
+**one result row** through `data`. Required: `steps` (2-12). Optional: `format`
+(default `number`; money formats only: `number`, `integer`, `compact`, `currency`,
+`currency_compact`), `decimals`, `palette`.
+
+Each step has a `kind` (`start`, `plus`, `minus`, `total`), a `label` and a `column`:
+
+- Exactly one `start`, and it is first. `plus` and `minus` come between. At most one
+  `total`, and it is last.
+- `start`, `plus` and `minus` need a `column`. A `total` has none: the widget computes
+  it in the browser (start, plus the `plus` steps, minus the `minus` steps) and never
+  reads it from a column.
+
+```json
+{
+  "type": "waterfall",
+  "id": "where_the_money_goes",
+  "title": "Where the money goes",
+  "data": { "query": "q_money" },
+  "steps": [
+    { "column": "revenue", "label": "Sales", "kind": "start" },
+    { "column": "fees", "label": "Fees", "kind": "minus" },
+    { "column": "shipping", "label": "Shipping", "kind": "minus" },
+    { "column": "product_cost", "label": "Product cost", "kind": "minus" },
+    { "column": "ad_spend", "label": "Ad spend", "kind": "minus" },
+    { "label": "Left over", "kind": "total" }
+  ],
+  "format": "currency_compact"
+}
+```
+
+- The widget reads the FIRST row only, so the query returns exactly one row:
+  `SELECT SUM(revenue) AS revenue, SUM(fees) AS fees, ... FROM ...`. For many rows or
+  a time series use `table` or `timeseries`.
+- Write costs as positive numbers in SQL: a `minus` step subtracts the value as given
+  (a negative value adds money back, e.g. a refunded fee). A `plus` step adds.
+- A null value means "not set": the row says so, draws no bar, counts as 0, and the
+  total is labelled partial. Return `NULL`, not `0`, for a cost that is not loaded.
+  A null `start` draws no bars and an unknown total.
+- A step whose `column` is not in the query result is an authoring error, not a null: its
+  row says the column was not found and the total is labelled partial. Check the spelling
+  against the query's `SELECT`.
+- A `plus` or `minus` step of exactly 0 shows no sign and no bar.
+- A negative total is drawn in the danger colour, a positive one in the success colour.
+- There is no `on_click`, no `sort` and no `limit`. The executor sends only the first
+  result row of a query that only waterfalls read. `title`, `subtitle`, `span`, `height` and `metric` work as on every widget.
 
 ## table
 
@@ -154,7 +303,7 @@ Omit `format` on DATE/TIMESTAMP/STRING columns: the renderer infers `date`/`date
 renderer still paginates the already-capped list. Prefer SQL `ORDER BY`/`LIMIT`
 for large result sets.
 
-A `ColumnSpec` can set `type: "image"` or `type: "link"`. Numeric `format`
+A `ColumnSpec` can set `type: "image"`, `type: "link"`, `type: "sparkline"` or `type: "source"`. Numeric `format`
 values (`currency`, `percent`, …) are rejected; omit `format`, or use
 `text` / `date` / `datetime` / `relative_time` for a link label. Default
 `format: "number"` is kept for dump/reload and is ignored on these columns.
@@ -163,6 +312,8 @@ values (`currency`, `percent`, …) are rejected; omit `format`, or use
 |---|---|
 | `image` | The column's own value is a media reference, resolved the same way as `GalleryWidget.media_id`: a Meta `creative_id` when `media_platform: "meta"`, a Page `post_id` / reel `video_id` when `"facebook_page"`, an Instagram `media_id` when `"instagram"`, or a direct public image URL when `media_platform: "mercadolibre"` / `"tiendanube"`. Requires `media_platform` on the widget. `size` (`sm` 24px / `md` 32px / `lg` 48px, default `sm`) controls the thumbnail. Not sortable or filterable. `label: ""` is fine — the column needs no header |
 | `link` | Renders the column's own (formatted) value as text, linked to the URL in `href_column` (required; must be a column the query returns). Opens in a new tab. A missing, null, or non-string `href_column` value renders plain text, no link |
+| `sparkline` | The column's own value is an array of numbers, oldest first (`ARRAY_AGG(x ORDER BY date) AS cost_trend`), drawn as a small line. `direction` sets good or bad by the last value against the first; `neutral` is grey. 96 px wide, not sortable, not filterable, left out of the CSV. Null or one value leaves the cell empty. The server keeps the last 60 values. It cannot be `sort`, `group_by`, `badge_column` or `on_click.column`, cannot sit in a table with `group_by`, and a numeric `format` is refused |
+| `source` | The column's own value is a connector key from the Lucen catalog (`meta_marketing`, `google_ads`, `tiktok_marketing`, `linkedin_ads`, `mercadolibre_ads`, `mercadolibre_commerce` or `mercadolibre`, `tiendanube`, `vtex`, `shopify`). The cell shows that source's logo and display name. Unknown values render as plain text, null as an empty cell. Header sort and table search use the display name; the widget's `sort` and `limit` run on the server and pick rows by the key, then the rows on screen are ordered by display name. The CSV keeps the key. A numeric `format` is refused. Never write a display name such as "Meta Ads" in SQL: return the key, for example `source AS platform` from `gold_metrics_campaign_daily` |
 
 Image refs are resolved for the rows the executor already selected
 (`widgets[<id>].order`: sorted, then `limit`), not for the page the reader
@@ -285,15 +436,15 @@ one param a query does not have to declare. This is what feeds KPI `compare: tru
 ## select
 
 Single-value dimension filter. `name`, `dimension` (the canonical dimension whose
-distinct values populate the options), `options` (optional static list, max 200; empty
-means the header falls back to a dimension-keyed options map at render time), `default`.
+distinct values populate the options), `options` (optional typed list, max 200),
+`options_from` (the org's own values, see below), `default`.
 Maps to a scalar `@<name>` SQL param. A widget's `on_click` targeting a `select` must
 use `mode: "replace"`.
 
 ## multi_select
 
 Multi-value dimension filter — the platform chips. `name`, `dimension`,
-`options` (optional static list, same fallback as `select`),
+`options` (optional typed list, as in `select`), `options_from` (see below),
 `default: []`. Maps to an `ARRAY<STRING>` param; empty means "all". The saved SQL must
 be written as:
 
@@ -304,3 +455,28 @@ WHERE (COALESCE(ARRAY_LENGTH(@platforms), 0) = 0 OR platform IN UNNEST(@platform
 The `COALESCE` is not optional: BigQuery coerces an empty ARRAY parameter to NULL, so a
 bare `ARRAY_LENGTH(@platforms) = 0` is NULL rather than TRUE and every widget renders
 zero rows in the default "nothing selected" state — which is the state every page loads in.
+
+### `options_from` (options from the org's own data)
+
+Use it when the values differ per org (accounts, brands, campaigns) and cannot be typed
+in a template. `options_from` has `table` (a gold table, no dataset), `column` (the
+option value), `label_column` (optional, what the viewer reads) and `scoped_by`
+(optional, a map from another param name to a column of `table`, used only on a public
+link that locks that param). It is mutually exclusive with `options`: setting both is
+rejected. The portal gets the distinct non-null values of the viewing org, up to 500,
+when the page loads; if the query fails the filter shows a Retry button and the page
+still renders. The picked value is the `column` value, not the label.
+
+```json
+{
+  "type": "multi_select",
+  "name": "accounts",
+  "label": "Accounts",
+  "dimension": "account",
+  "options_from": {
+    "table": "gold_account_performance",
+    "column": "account_id",
+    "label_column": "account_name"
+  }
+}
+```

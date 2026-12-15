@@ -20,7 +20,14 @@ follower balances use separate social reporting.
 ## Additive / non-additive
 
 Additive within one table: impressions, clicks, outbound clicks, spend.
-`reach` and `frequency` are native at account/day, campaign/day, and the documented geo/demo row grains. Unique clicks are native at the documented account/demo/geo grains. Never synthesize period reach by summing daily rows. Summing demo or geo reach does **not** reproduce account reach.
+`reach` and `frequency` are native at all nine daily delivery grains: account, campaign,
+ad set, ad, placement, device, account demographics, campaign demographics and geographic. Both preserve Meta's
+estimates for the exact row/day and remain NULL when omitted. SUM is not a valid
+period frequency; averaging across dates, entities or breakdowns is only an
+approximation and does not reproduce native deduplicated frequency for that scope.
+A matching Meta report is required for period or combined-scope frequency.
+Unique clicks remain available at account/demo/geo grains. Never synthesize period
+reach by summing daily rows. Summing demo or geo reach does **not** reproduce account reach.
 
 ## Ratios
 
@@ -59,7 +66,7 @@ including ad-days without purchase rows. Never use purchase-row spend alone or
 average daily native ROAS. Keep currencies separate. Unavailable historical
 metrics remain NULL; available counts/costs remain readable.
 
-`instagram_profile_follow` counts ad-attributed Instagram follows on all eight
+`instagram_profile_follow` counts ad-attributed Instagram follows on all nine
 delivery tables; `instagram_profile_visits` counts ad-attributed visits on
 ad/ad set/campaign/placement/device. These scalar outcomes have no per-window
 variants. Delivery requests specify no attribution window or unified setting;
@@ -67,13 +74,14 @@ do not label these values 1d/7d or equate them with action `meta_default`.
 They are not follower balances or net growth. Total Facebook Page
 followers use `gold_facebook_page_day.followers` when enabled; other returned
 follow/like actions keep their exact action types. Omitted fields stay NULL.
-Campaign reach/frequency are native daily metrics and remain nonadditive.
+Reach and frequency are native daily metrics and remain nonadditive.
 
 ## Typical questions → table
 
 | Question | Table |
 |---|---|
-| How much did we spend / reach this week? | `gold_meta_ads_account_performance` |
+| How much did we spend this week? | Sum spend from `gold_meta_ads_account_performance` |
+| Reach or frequency this week? | Daily values are available; native period reach/frequency require a matching Meta report |
 | Which campaign spent most? | `gold_meta_ads_campaign_performance` |
 | Which ads / creatives? | `gold_meta_ads_ad_performance` |
 | Link clicks at 7-day click? | `gold_meta_ads_action_performance` |
