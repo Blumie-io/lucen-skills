@@ -102,6 +102,9 @@ report `request_id` to people when it fails. Main codes:
   the person, do not retry.
 - 404 `not_found`: no such id in this organization.
 - 422 `invalid_request`: `params.errors` lists `{field, message}`.
+- 422 `oauth_requires_browser`: `create_connection` only takes connectors
+  whose `auth_method` is `paste`; a person signs in once in the portal, then
+  the key can `list_connection_accounts` and `select_connection_accounts`.
 - 429 `rate_limited`: wait `Retry-After` seconds (120 calls per minute per key). With `params.refused_code` the key itself is refused (revoked, expired, turned off): fix the key, do not retry.
 - 409 `plan_limit_reached`: the plan's limit is reached (`params.limit`,
   `params.used`); tell the person. `idempotency_key_in_progress`: the first
