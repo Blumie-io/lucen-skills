@@ -2,11 +2,14 @@
 
 ## Tables and grain
 
-Every row is one Business Profile location per day.
-
 | Table | Grain | Use for |
 |---|---|---|
 | `gold_google_my_business_location` | location_id / date | Maps and Search impressions, calls, direction requests, website clicks, message conversations |
+| `gold_google_my_business_reviews` | location_id / review_id | Star ratings, review text, reviewer display name, owner replies |
+
+`gold_google_my_business_location` is one Business Profile location per day.
+`gold_google_my_business_reviews` is one row per review (upserted when the text
+or owner reply changes).
 
 `account_id` is the parent Business Profile account (`accounts/{id}`).
 `location_id` is the location resource (`locations/{id}`). Dates follow the
@@ -42,3 +45,5 @@ on Google, not ad clicks.
 |---|---|
 | Calls / direction requests / website clicks by location | `gold_google_my_business_location` |
 | Maps vs Search impressions | `gold_google_my_business_location` |
+| Review counts and average rating by location | `gold_google_my_business_reviews` |
+| Recent reviews and owner replies | `gold_google_my_business_reviews` |
