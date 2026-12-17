@@ -4,7 +4,8 @@
 
 | Table | Grain | Use for |
 |---|---|---|
-| `gold_vtex_orders` | order (`account_name`, `order_id`) | Order-level revenue and status |
+| `gold_vtex_orders` | order (`account_name`, `order_id`) | Order-level revenue and status (Dagster; raw VTEX statuses) |
+| `gold_vtex_orders_compat` | order (`account_name`, `order_id`) | The same grain from the webhook flow. This is the only table whose `status` can be `unpaid` |
 
 ## Additive / non-additive
 
@@ -42,6 +43,10 @@ Paid vs organic. Compare `utm_source` and `utm_medium` case-insensitively (`LOWE
 `utm_campaign` is whatever the store recorded: a Meta campaign id, a Google campaign name or free text. Do not assume it joins to ad-platform campaign ids.
 
 Exclude cancelled orders (`status = 'canceled'`) when counting sales, as for any store revenue.
+
+`unpaid` is a status only on `gold_vtex_orders_compat`. Dagster `gold_vtex_orders` keeps the raw VTEX status and never has `unpaid`. What `unpaid` means is the rule in `normalize_vtex`. `payment-pending` is also not a sale. `status NOT IN ('canceled', 'unpaid')` still counts orders that are awaiting payment.
+
+A paid order can have `order_is_complete = FALSE` and an authorization, and then keeps a status such as `handling`. Neither `gold_vtex_orders` nor `gold_vtex_orders_compat` exposes an authorization or paid column, so a row cannot be filtered safely from `order_is_complete` alone. Rows keep their old status until they are read again. The portal's E-commerce pages leave unpaid orders out because they read `paid_at`.
 
 ## Freshness
 
