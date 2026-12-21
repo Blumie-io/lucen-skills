@@ -88,6 +88,26 @@ To change one widget's width or height, always `patch` a `set`. That updates `la
 
 There is **no** `style` / `css` / `className` field. `"red"` is invalid — use `#DC2626` or `means: "bad"`.
 
+## Numbers that mislead (what `upsert_page` warns about)
+
+`upsert_page` saves the draft and returns `warnings` (`code`, `widget_id`, `message`,
+`fix`) for the widgets you wrote. Fix each with a `patch` before you send `preview_url`.
+
+- **Ratio over a thin denominator** (`thin_denominator`): a KPI such as `cpc` whose
+  `clicks` are under 30 in the period (impressions 1000, conversions 10). Select the
+  denominator column in the same query, widen the period, or show the count.
+- **Mostly-null chart** (`mostly_null`): a `bar` or `timeseries` `y` column with more
+  than 30% nulls draws empty bars. Chart a column that has data or filter the nulls.
+- **Broken widget** (`query_failed`): the pinned query does not run. Fix it with
+  `save_query` and re-pin, or remove the widget.
+- **`format: "number"` on a STRING or date column** is refused when you add it (nothing
+  is saved). Use `text`, `date`, or omit `format`.
+
+**Replicating a report from another tool** (Looker Studio, Data Studio, Power BI, an
+Excel): you cannot see it. Ask for a screenshot or the report link before building and do
+not guess its widgets or colours. Replicate the content (the questions it answers, the
+metrics that matter), not the clutter.
+
 ## Params every dashboard should declare
 
 ```json
