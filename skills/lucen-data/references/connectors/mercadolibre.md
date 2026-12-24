@@ -1,90 +1,122 @@
 # MercadoLibre
 
-## Reporting destination
-
-Always qualify the dataset. Regular Mercado Libre reporting uses `{client}_gold`
-with the provider-backed contract below. Existing table names remain; their
-financial definitions and column set replace the previous contract. Do not use
-`gold_v2` as a current source: retained comparison tables are historical and are
-not refreshed automatically. Other connectors keep their existing gold routes.
-
-Existing dashboard SQL using retired fields needs review before the first gold
-rebuild. Keep net status/cutoff visible, include adjustment-only rows and do not
-assume matching table names imply matching financial definitions. Invoice,
-perception, discount and supporting shipment-cost diagnostics run only in isolated
-engineering schemas; they are not regular gold reporting inputs.
-
 ## Tables and grain
+
+Use these. They are kept current:
 
 | Table | Grain | Use for |
 |---|---|---|
+| `gold_mercadolibre_sales_by_day` | paid day / seller / currency | Daily sales, net sales, orders, units, Mercado Libre fees and seller shipping, as the portal counts them |
+| `gold_mercadolibre_orders_current` | order | Every order in its latest state: status, amounts, fees, returns, shipment |
+| `gold_mercadolibre_order_items_current` | order line | Product and variation sales |
+| `gold_mercadolibre_item_stock_daily` | day / seller / listing / variation | Stock, status, pause reason and listed price on each day |
+| `gold_mercadolibre_items` | listing | Every listing in its latest state: title, picture, link |
+| `gold_mercadolibre_seller_reputation_daily` | day / seller | Reputation color, claims, late dispatch and cancellation rates |
+| `gold_mercadolibre_catalog_reads_daily` | day / seller / dataset | Which lists were read on each day, and how many rows they had |
+| `gold_mercadolibre_orders_status_daily_compat` | placed day / product / status | Orders, units and gross by status, cancelled and unpaid included |
+| `gold_mercadolibre_orders_status_by_region_daily_compat` | placed day / status / cancellation category | Cancelled orders by reason. It has no province |
+| `gold_mercadolibre_order_geography_compat` | order | Shipment id, logistics type (Flex) and delivery province and city; see "Shipments, Flex and delivery zone" |
 | `gold_mercadolibre_ads_campaign_performance` | campaign / day | Product Ads campaigns |
 | `gold_mercadolibre_ads_ad_group_performance` | ad group / day | Ad group delivery |
 | `gold_mercadolibre_ads_ad_group_items` | ad group / item | Items in an ad group |
-| `gold_mercadolibre_sales_daily` | seller / currency / product variation / status / day | Commercial measures and provider net, including net-only adjustments |
-| `gold_mercadolibre_sales_by_region_daily` | seller / currency / region / day | Commercial measures and provider net by geography |
-| `gold_mercadolibre_orders_status_daily` | status / day | Order counts by status |
-| `gold_mercadolibre_orders_status_by_region_daily` | status / region / day | Status geo |
-| `gold_mercadolibre_cancellations` | cancellation | Cancelled orders |
-| `gold_mercadolibre_pack_split_lineage` | pack / order | Split-pack lineage |
-| `gold_mercadolibre_items` | item | Item catalog |
-| `gold_mercadolibre_order_geography` | order | Shipment id, logistics type (Flex) and delivery province/city of each order; see "Shipments, Flex and delivery zone" |
 
-`gold_mercadolibre_financial_events_daily` is an engineering diagnostic model,
-not a regular gold report. It publishes invoice-event audit detail into the
-explicit per-run engineering schema; do not use a retained gold copy as a current
-sales source or add its amounts to canonical net.
+**Which connection brings what.** Orders, sales, stock and reputation need the MercadoLibre
+Commerce connection. A seller connected only through MercadoLibre Ads has the
+`gold_mercadolibre_ads_*` tables and nothing else: that is missing data, not zero sales. Tell
+the user to connect MercadoLibre Commerce. When it is connected, Lucen loads the last 180
+days of orders, whatever the plan, and then each order as it happens.
 
-Mercado Pago uses the existing Mercado Libre seller connection. Canonical net is
-`mercadolibre_payment_billing`: payment net, normalized for embedded shipping,
-confirmed seller-funded reversals and cumulative charge refunds, combined with
-actual billed shipping/return charges and linked credits. It is a sale's financial
-result, not verified account-balance movements or available cash. Never subtract
-payment fees/taxes again or add invoice representations of those deductions.
-Unlinked funding, withdrawals, advertising and account activity are outside sales.
+The order tables start when the seller's live sync started (or its backfill): check
+`MIN(order_date)` or `MIN(paid_date)` before reporting an older period. Earlier days are
+missing, not zero. The daily catalog tables start on the first day the catalog was read, and
+no older day can be recovered.
+
+### Tables that are no longer updated
+
+These hold data only up to the last time they were built, and a seller connected later never
+has them. Do not use them for a recent period or in a new query or dashboard. If one is the
+only source for an older period, read `MAX(updated_at)` first and say up to when it goes.
+
+| Table | Grain | What to use |
+|---|---|---|
+| `gold_mercadolibre_sales_daily` | placed day / product / status | No longer updated. Use `gold_mercadolibre_sales_by_day` (by paid day), and `gold_mercadolibre_order_items_current` grouped by `product_id` and `currency` for products. The net after Mercado Pago taxes and billing has no replacement |
+| `gold_mercadolibre_sales_by_region_daily` | placed day / province | No longer updated. Join `gold_mercadolibre_orders_current` to `gold_mercadolibre_order_geography_compat` on `seller_id` and `order_id`, and group by `province_name` |
+| `gold_mercadolibre_orders_status_daily` | placed day / product / status | No longer updated. Use `gold_mercadolibre_orders_status_daily_compat`, same columns |
+| `gold_mercadolibre_orders_status_by_region_daily` | placed day / province / status | No longer updated. Use `gold_mercadolibre_orders_status_by_region_daily_compat` for the cancellation category. For provinces join as in the regional sales row |
+| `gold_mercadolibre_cancellations` | placed day / product / reason | No longer updated. By product, use `gold_mercadolibre_orders_status_daily_compat` with `order_status = 'cancelled'`. By reason, use `cancellation_category` on the by-region view. The reason of each product has no replacement |
+| `gold_mercadolibre_order_geography` | order | No longer updated. Use `gold_mercadolibre_order_geography_compat`. Province code and postal code have no replacement |
+| `gold_mercadolibre_pack_split_lineage` | cancelled order / shipment | No longer updated. No replacement |
+| `gold_mercadolibre_financial_events_daily` | movement day / category | No longer updated. No replacement. An engineering audit: never add its amounts to sales |
 
 ## Additive / non-additive
 
-Daily and regional sales read one validated sales-line snapshot. `net_sales_amount`
-is payment-and-billing net, with `net_sales_source`, `net_data_status` and `net_data_as_of`.
-They are tables: amounts and status remain as last built until the next successful
-dbt rebuild. A failure before dbt cannot update their status. Check financial
-cutoff and pipeline freshness, not status alone.
-Refunds revise the original sale month. Ventas is a comparison with its own
-population and cutoff; do not promise exact equality to its Total.
+On `gold_mercadolibre_sales_by_day` every amount and count is additive across days of one
+`currency`. Never add across currencies. On the order and line tables sum `sale_amount`,
+`net_sale_amount`, `sold_quantity` and `sold_amount`: they are already 0 for orders that do
+not count as a sale.
 
-Gross, units and order counts retain the paid/partially-refunded
-commercial population. Cancelled or refunded sales can contribute net adjustments
-with zero commercial measures. Do not restrict net queries to paid statuses.
+`net_sale_amount` is sales minus returns. It is **not** what the seller receives: fees and
+shipping are separate columns (`marketplace_fee_amount`, `seller_shipping_cost_amount`), and
+Mercado Pago taxes and billing are in no current table. Say so when asked for the net the
+seller was paid. `seller_shipping_cost_amount` is NULL when unknown: that is not zero.
 
-Available valid components publish net with partial status; no usable amount
-remains NULL. A stale value retains its last validated amount and cutoff. Sum
-available net within one currency and carry incomplete/partial status if any
-contributing row is partial or unavailable; an all-unknown result remains NULL.
-Never coalesce missing net to zero. Expose status and the earliest source cutoff
-beside totals. Partial net is an observed subtotal, not a complete settlement.
+Order counts on the status tables are per product: do not add them across products.
 
-Sales gold exposes `sale_fee_amount` (actual seller fee-type payment charges after returned
-fees), `tax_deduction_amount` (seller payment taxes after returned taxes),
-`shipping_cost_amount` (billed shipping/returns after linked credits),
-`refund_amount` (seller-funded principal reversals, excluding verified protected
-refunds) and `coupon_fee_amount` (seller coupon charges after credits). Fee/tax
-amounts include linked shipment payments. Buyer charges, marketplace subsidies
-and unlinked account expenses are excluded. These are already included in net;
-never subtract them again. The fee column is not the legacy order commission estimate.
+`gold_mercadolibre_sales_by_day` has no row for a day on which no order was paid. For a daily
+average, divide by the calendar days of the period, not by `COUNT(*)`.
 
-Breakdowns use the same sale/product attribution and exact-cent allocation policy
-as net, but each amount is allocated independently. They are not a guaranteed
-gross-minus-costs bridge at product grain. Include adjustment-only statuses.
-Use the same NULL-preserving aggregation for each amount. Missing evidence or an
-amount that cannot be represented in currency minor units remains NULL; net's
-status alone does not guarantee all breakdowns are known. Failed refreshes retain
-the previous breakdowns with net and its cutoff; an older publication without the
-new breakdowns leaves those NULL until a complete refresh.
+## Stock and listings by day
 
-Product-level distinct order counts are not additive across products. Order
-counts on status tables are not additive across status snapshots. Do not add
-daily, regional and order-status facts together; choose the appropriate grain.
+`available_qty` is a level: never `SUM` it across days, filter one `snapshot_date`.
+
+- **Count stock once per `stock_key` and `is_full`.** Several listings can sell the same product
+  and then show the same stock. Take one row per `seller_id`, `stock_key` and `is_full` before
+  you add units up: what is in Mercado Libre's warehouse and what the seller keeps are two stocks.
+- **Full.** When `is_full`, `available_qty` is only the stock in Mercado Libre's warehouse.
+  Units the seller keeps elsewhere are not in it, so `is_out_of_stock` there does not mean
+  that the seller has none left. Say it when you report the stock of a Full listing.
+- **Paused listings.** `status_reason` says why, with one reason or several in one text
+  (`out_of_stock,paused_by_seller`): filter with `LIKE '%out_of_stock%'`, never with `=`.
+  Mercado Libre gives no reason for some of them: report those as unknown.
+- **Unchanged, gone or not read.** An unchanged listing has the same row on both days. A
+  listing missing from a day that was read had left the catalog. When the seller has no
+  `items` row in `gold_mercadolibre_catalog_reads_daily` for a day, it was not read that day
+  and nothing can be said about it; `rows_read = 0` is a seller with no listings.
+- **`status = 'unreadable'`.** The listing exists, but Mercado Libre did not let Lucen read it
+  that day: its stock, price and real status are unknown. It is not closed or out of stock.
+  Everything else on the row is NULL, `is_full` and `stock_key` included, and `variation_id` is
+  empty even if the listing has variations, so by variation it would look as if they had been
+  removed. To compare two days, leave out every `item_id` that is `'unreadable'` on either one,
+  and compare by `item_id` before `variation_id`.
+- **`items_api_price_amount` is not the selling price.** It is the price before campaign
+  discounts, and it was higher than the price the buyer paid on about half of the active
+  listings tested. `items_api_original_price_amount` does not show those discounts either. For
+  the price of what was sold use `unit_price` on `gold_mercadolibre_order_items_current`. The
+  current price with its discount is not available.
+
+Example, units in stock on the last day read:
+
+```sql
+SELECT seller_id, SUM(available_qty) AS units
+FROM (
+  SELECT seller_id, available_qty
+  FROM `{client}_gold.gold_mercadolibre_item_stock_daily`
+  JOIN (
+    SELECT seller_id, MAX(snapshot_date) AS snapshot_date
+    FROM `{client}_gold.gold_mercadolibre_catalog_reads_daily`
+    WHERE dataset = 'items'
+    GROUP BY seller_id
+  ) USING (seller_id, snapshot_date)
+  WHERE status IN ('active', 'paused')
+  QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY seller_id, stock_key, is_full ORDER BY item_id, variation_id
+  ) = 1
+)
+GROUP BY seller_id
+```
+
+Reputation rates and counts cover the period named in their `_period` column (60 days, for
+example), not the day. Compare days, never add or average them.
 
 ## Ratios
 
@@ -92,22 +124,27 @@ The server lints `SUM`/`AVG` of ACOS / ROAS; the finding is a caveat, not
 a block.
 
 Recompute ACOS / ROAS from SUM(ads spend) and SUM(sales) at a compatible
-grain. Do not average those ratios.
+grain. Do not average those ratios. Average order value is
+`SUM(sale_amount) / SUM(sale_orders)` on `gold_mercadolibre_sales_by_day`.
 
 ## Do not join / do not sum
 
-Do not add invoice financial events, payment snapshots or audit allocations to
-canonical sales net. They are overlapping audit surfaces at different grains.
-Sales gold omits legacy competing net variants, billing/tax estimates and
-payment/shipping diagnostics. Its five explanatory cost/refund columns use the
-provider definitions above. Detailed evidence belongs in engineering audit facts.
-Pre-aggregate audit facts before joining sales; their charges must
-not be deducted from provider net again. Ads facts do not replace sales facts.
+Do not add daily totals to order-level rows. Do not add an old table to a current one: they
+overlap in dates, and the old ones count by placed day while
+`gold_mercadolibre_sales_by_day` counts by paid day. Their net is a different measure too. The
+order lines already carry the order's dates and flags, so product sales need no join.
+
+To add the picture to product sales, left join `gold_mercadolibre_items` on `seller_id` and
+`item_id = product_id`, and keep the sales without a match. The table has only listings seen
+in the daily read of the seller's catalog. A product sold from a listing that had already left
+it has no picture there: its title is `title` on the order line.
+
+Ads facts do not replace sales facts.
 
 ## Shipments, Flex and delivery zone
 
-Use `gold_mercadolibre_order_geography` (one row per order) for shipment counts and delivery
-zones. Flex is `logistic_type = 'self_service'`; other values (`xd_drop_off`,
+Use `gold_mercadolibre_order_geography_compat` (one row per order) for shipment counts and
+delivery zones. Flex is `logistic_type = 'self_service'`; other values (`xd_drop_off`,
 `cross_docking`, `drop_off`, `fulfillment`, `default`) are other logistics. The delivery zone
 is `province_name` (and `city_name` for a finer cut): the names of the delivery destination,
 never the buyer's residence, and never a street, number, postal code or coordinates.
@@ -127,25 +164,16 @@ never the buyer's residence, and never a street, number, postal code or coordina
   Report how many Flex shipments have a known zone.
 - **Split orders.** An order that ships in two packages carries one shipment id; the second
   package is not on the row. Say that the count can miss it.
-- **Mixed.** Where `logistic_type` is `mixed`, the order's shipments have different types, so
-  some of them may be Flex. Like an unknown type, it is neither Flex nor "not Flex": leave it
-  out of the Flex count, report how many orders are `mixed`, and keep calling the Flex count a
-  floor when there are any.
-- **Province and postal code.** In `gold_mercadolibre_order_geography`, `province_code` is
-  the destination province code (ISO 3166-2 in Argentina, `AR-C` for CABA) and the cleanest
-  key to group zones by. It and `postal_code` are NULL only when the order is not enriched
-  yet, its shipments disagree or none resolve (see `province_resolution_status`). Only the
-  `gold_mercadolibre_order_geography_compat` view (built from the webhook flow) leaves
-  `province_code`, `postal_code`, `city_id`, `raw_province_ids` and the fetched/refresh
-  columns NULL, and its `geography_is_due` is NULL, not FALSE; group that view by
-  `province_name` instead.
+- **Always NULL.** `province_code`, `postal_code`, `city_id`, `raw_province_ids` and the
+  fetched and refresh columns have no source in this view, and `geography_is_due` is NULL,
+  not FALSE. Group zones by `province_name`.
 
 Example, Flex shipments of paid orders by zone for one month:
 
 ```sql
 SELECT COALESCE(province_name, 'Unknown zone') AS zone,
        COUNT(DISTINCT current_shipping_id) AS flex_shipments
-FROM `{client}_gold.gold_mercadolibre_order_geography`
+FROM `{client}_gold.gold_mercadolibre_order_geography_compat`
 WHERE logistic_type = 'self_service' AND order_status = 'paid'
   AND order_date BETWEEN '2026-10-01' AND '2026-10-31'
 GROUP BY zone
@@ -160,7 +188,13 @@ paid-click attribution window tying an order to an ad in these gold tables.
 
 | Question | Table |
 |---|---|
-| Daily sales | `gold_mercadolibre_sales_daily` |
+| Daily sales | `gold_mercadolibre_sales_by_day` |
+| Best products | `gold_mercadolibre_order_items_current` |
+| Stock, pauses or status on a day | `gold_mercadolibre_item_stock_daily` |
+| Seller reputation | `gold_mercadolibre_seller_reputation_daily` |
 | Ads spend | `gold_mercadolibre_ads_campaign_performance` |
-| Cancellations | `gold_mercadolibre_cancellations` |
-| Flex shipments by zone | `gold_mercadolibre_order_geography` |
+| Cancelled orders by product | `gold_mercadolibre_orders_status_daily_compat` with `order_status = 'cancelled'` |
+| Cancelled orders by reason | `gold_mercadolibre_orders_status_by_region_daily_compat` (`cancellation_category`) |
+| Sales by province | `gold_mercadolibre_orders_current` joined to `gold_mercadolibre_order_geography_compat` |
+| Flex shipments by zone | `gold_mercadolibre_order_geography_compat` |
+| Current price with its discount | Not available |
