@@ -1,7 +1,7 @@
 ---
 name: lucen-blocks
 description: "Author Lucen Blocks dashboards over MCP. Trigger when the user wants to create, edit, restyle, or rearrange a Blocks page/dashboard; change chart colours or types; add KPIs with period comparison; compose rows/stacks/markdown; or anything involving upsert_page / get_page / list_pages for Lucen Blocks."
-skill_version: 2026-09-30
+skill_version: 2026-12-24
 # Keep skill_version in sync with `_LUCEN_BLOCKS_SKILL_VERSION` in
 # platform/src/lucen_platform/ai/mcp/server.py.
 ---
@@ -202,9 +202,10 @@ MercadoLibre / TiendaNube example — same shape, one extra field
 }
 ```
 
-`"tiendanube"` is identical except `media_platform: "tiendanube"` and a query
-against `gold_tiendanube_product_performance` instead of
-`gold_mercadolibre_items`.
+`"tiendanube"` takes the same shape with `media_platform: "tiendanube"`, but no current
+Tiendanube table has the product image. `gold_tiendanube_product_performance`, which has it, is
+no longer updated and does not exist for stores connected later. For Tiendanube product
+sales use a table or a bar chart on `gold_tiendanube_order_items_current`.
 
 Facebook Page example (Instagram is the same with `media_platform: "instagram"`,
 `media_id: "media_id"` and a query on `gold_instagram_media`):

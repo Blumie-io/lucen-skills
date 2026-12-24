@@ -2,77 +2,95 @@
 
 ## Tables and grain
 
+Use these. They are kept current:
+
 | Table | Grain | Use for |
 |---|---|---|
-| `gold_tiendanube_orders_daily` | day | Daily order / revenue totals |
-| `gold_tiendanube_orders` | order | Order-level fact |
-| `gold_tiendanube_attribution_daily` | day / source | Last-click style daily attribution |
-| `gold_tiendanube_customer_ltv` | customer | Lifetime value. Not summable as unique customers across filters without care |
-| `gold_tiendanube_order_lifecycle` | order | Status timeline |
-| `gold_tiendanube_product_performance` | product | Product sales |
-| `gold_tiendanube_coupon_performance` | coupon | Coupon usage |
-| `gold_tiendanube_funnel_daily` | day | Store funnel |
+| `gold_tiendanube_sales_by_day` | paid day / store / currency | Daily sales, net sales, orders and units, as the portal counts them |
+| `gold_tiendanube_orders_current` | order | Every order in its latest state: status, amounts, discounts, UTM, `customer_ref` |
+| `gold_tiendanube_order_items_current` | order line | Product and variant sales |
+| `gold_tiendanube_variant_stock_daily` | day / store / variant | Stock, price and published status on each day |
+| `gold_tiendanube_catalog_reads_daily` | day / store / dataset | Which lists were read on each day, and how many rows they had |
+
+The first three start when the store's live sync started (or its backfill): check
+`MIN(order_date)` or `MIN(paid_date)` before reporting an older period. Earlier days are
+missing, not zero.
+
+### Tables that are no longer updated
+
+These hold data only up to the last time they were built, and a store connected later never
+has them. Do not use them for a recent period or in a new query or dashboard. If one is the
+only source for an older period, read `MAX(built_at)` first and say up to when it goes.
+
+| Table | Grain | What to use |
+|---|---|---|
+| `gold_tiendanube_orders_daily` | placed day / store / currency | No longer updated. Use `gold_tiendanube_sales_by_day` (by paid day), or `gold_tiendanube_orders_current` grouped by `order_date` and `currency` |
+| `gold_tiendanube_orders` | order | No longer updated. Use `gold_tiendanube_orders_current` |
+| `gold_tiendanube_product_performance` | product, whole history | No longer updated. Use `gold_tiendanube_order_items_current` grouped by `product_id` and `currency`. Stock and price: `gold_tiendanube_variant_stock_daily`. The product image has no replacement |
+| `gold_tiendanube_attribution_daily` | placed day / UTM | No longer updated. Use `gold_tiendanube_orders_current` grouped by `utm_source`, `utm_medium`, `utm_campaign` |
+| `gold_tiendanube_coupon_performance` | coupon, whole history | No longer updated. The discount total is `discount_coupon_amount` on `gold_tiendanube_orders_current`. Sales per coupon only by id: `coupon_id` on `gold_tiendanube_orders_compat`. No current table has the coupon code |
+| `gold_tiendanube_customer_ltv` | customer, whole history | No longer updated. Use `gold_tiendanube_orders_current` grouped by `customer_ref`, only since the live sync started. It is not a lifetime value for older customers |
+| `gold_tiendanube_order_lifecycle` | order | No longer updated. Placed, paid and cancelled times are on `gold_tiendanube_orders_current`. Packed, shipped and delivered times have no replacement |
+| `gold_tiendanube_funnel_daily` | day | No longer updated. No replacement. Say that checkout funnel data is not available for recent days |
+
+To move an existing query, `gold_tiendanube_orders_compat` and
+`gold_tiendanube_orders_daily_compat` are current and keep the column names of the first two.
+Some of their columns are always NULL: check before you use one.
 
 ## Additive / non-additive
 
-Daily revenue and order counts on `gold_tiendanube_orders_daily` are additive
-across days. Customer LTV is **per customer** — do not SUM LTV to invent a
-store total without saying so. Funnel steps are not additive across steps.
+On `gold_tiendanube_sales_by_day` every amount and count is additive across days of one
+`currency`. Never add across currencies. On the order and line tables sum `sale_amount`,
+`net_sale_amount`, `sold_quantity` and `sold_amount`: they are already 0 for orders that do
+not count as a sale.
 
-## The daily date axis is dense
+`stock_qty` is a level: never `SUM` it across days, filter one `snapshot_date`. A store
+with no rows on a day is not zero stock: with a `products` row in
+`gold_tiendanube_catalog_reads_daily` it had no products (`rows_read = 0`), without one it
+was not read that day.
 
-`gold_tiendanube_orders_daily` carries a row for every day between the first
-and last order of each `(store_id, currency)` pair, including the days it sold
-nothing: every additive column is 0 and `is_zero_filled` is TRUE. A day with no
-row is a day outside that window, not a day with no sales.
+Customer value is **per customer**: do not sum it to invent a store total without saying so.
 
-The window is per currency, not per store. A store that sold in ARS in March
-and in USD in April has two windows, and neither covers the other's months, so
-on a multi-currency store do not read a missing row as "outside the store's
-history" without checking which currency you filtered to.
+## Days without sales
 
-What this changes for a query:
+`gold_tiendanube_sales_by_day` has no row for a day on which no order was paid. For a daily
+average, divide by the calendar days of the period, not by `COUNT(*)`, and say which one you
+computed.
 
-- `SUM` is unaffected. Adding zeros changes nothing.
-- `COUNT(*)` counts calendar days, not days with sales. For the latter,
-  filter `NOT is_zero_filled` (or `orders_count > 0`).
-- `AVG` over daily rows now includes the zero days. That is the honest daily
-  average; say which one you computed when the distinction matters, and
-  filter `NOT is_zero_filled` if the question is "on the days it sold".
-- Ratios (`aov`, `cancellation_rate`, …) are NULL on a filled day, so they
-  drop out of an AVG on their own.
-- `is_zero_filled` means "the source reported no orders that day", not "the
-  pipeline was healthy". Inside the observed window it cannot tell a real
-  zero apart from a missed sync — cross it with completed-load and run evidence if the
-  answer depends on that.
-
-`gold_tiendanube_funnel_daily` and `gold_tiendanube_attribution_daily` are
-**not** densified: on those, a day with no row is still a day with no
-activity.
+The old `gold_tiendanube_orders_daily` is dense instead: between the first and last order of
+each `(store_id, currency)` pair, a day with no orders has every additive column at 0 and
+`is_zero_filled` TRUE. There `COUNT(*)` counts calendar days and `AVG` includes the zero
+days; filter `NOT is_zero_filled` for the days it sold. The days after its last build have
+no row, and that does not mean zero sales.
 
 ## Ratios
 
 The server lints `SUM`/`AVG` of stored rates; the finding is a caveat, not
 a block.
 
-Recompute conversion rates from funnel numerators and denominators. Do not
-AVG a stored rate.
+Average order value is `SUM(sale_amount) / SUM(sale_orders)` on
+`gold_tiendanube_sales_by_day`. Do not average a stored rate.
 
 ## Do not join / do not sum
 
-Do not add daily totals to order-level rows. Refunds live on
-`gold_tiendanube_orders`; daily totals already have their own convention
-(see column descriptions).
+Do not add daily totals to order-level rows. Do not add an old table to a current one: they
+overlap in dates, and the old ones count by placed day while `gold_tiendanube_sales_by_day`
+counts by paid day. The order lines already carry the order's dates and flags, so product
+sales need no join.
 
 ## Attribution
 
-`gold_tiendanube_attribution_daily` is the store's attribution grain. It is
-not Meta or Google's click window.
+The UTM columns of `gold_tiendanube_orders_current` are what the store received with the
+order, NULL when none. They are not Meta or Google's click window.
 
 ## Typical questions → table
 
 | Question | Table |
 |---|---|
-| Revenue this month | `gold_tiendanube_orders_daily` |
-| Best products | `gold_tiendanube_product_performance` |
-| Coupon lift | `gold_tiendanube_coupon_performance` |
+| Revenue this month | `gold_tiendanube_sales_by_day` |
+| Best products | `gold_tiendanube_order_items_current` |
+| Sales by UTM campaign | `gold_tiendanube_orders_current` |
+| Total coupon discount | `gold_tiendanube_orders_current` (`discount_coupon_amount` where `counts_as_sale`) |
+| Sales per coupon | `gold_tiendanube_orders_compat` by `coupon_id`; the code is not available |
+| Checkout conversion or abandoned carts | Not available for recent days |
+| Stock or price on a day | `gold_tiendanube_variant_stock_daily` |
