@@ -6,7 +6,7 @@ description: >-
   their business data, metrics, dashboards, SQL over their warehouse, saved
   queries, or gold-layer tables. Requires the Lucen MCP server to be connected
   (read scope to query; write scope to save queries or draft pages).
-skill_version: 2026-12-28
+skill_version: 2026-12-29
 # Keep skill_version in sync with `_LUCEN_DATA_SKILL_VERSION` in
 # platform/src/lucen_platform/ai/mcp/server.py — the MCP `instructions` field
 # reads that constant and tells users to re-install when their local skill
@@ -297,7 +297,7 @@ A client uses the draft query alert path below. The metric-rule and budget tools
 - If a name matches more than one brand, campaign, ad set or ad, the tool returns the candidates and does not guess. Pass the id.
 - `activate_watch` is the step that makes a draft query alert live. `create_report` is unchanged.
 
-Budget tools are not available to a client account yet and answer an error:
+Budget tools work for any member of the organization; a read-only seat can read pacing but not write:
 
 - `get_pacing_summary` is every brand in one summary. `get_brand_pacing` is one brand's tree. Call it once per brand. Both are cached for a few minutes per organization, brand and day. A warehouse failure comes back as `spend_status: unavailable` and is not cached.
 - `upsert_budget`, `delete_budget`, `copy_budget_to_next_period` and `set_budget_pace_alert` preview until `confirm` is true. A budget preview is the old and new amount, period and phases. A calendar month copies the next calendar month. Any other flight copies the same number of days, starting the day after it ends. Phase days scale and weights stay.
