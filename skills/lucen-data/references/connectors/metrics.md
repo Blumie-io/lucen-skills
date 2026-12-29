@@ -11,6 +11,7 @@ run per day, after that day's source syncs finish.
 | `gold_metrics_campaign_daily` | source / account / campaign / day / currency | Campaign spend and delivery across ad platforms |
 | `gold_metrics_ad_group_daily` | source / account / campaign / ad group / day / currency | Ad group (Meta ad set) spend and delivery |
 | `gold_metrics_ad_daily` | source / account / campaign / ad group / ad / day / currency | Ad spend and delivery |
+| `gold_metrics_brand_search_daily` | day / ad account or property / currency | Paid brand search (Google Ads) next to organic brand search (Search Console) |
 
 `source` is the connector id: `meta_marketing`, `google_ads`,
 `tiktok_marketing`, `linkedin_ads`, `shopify`, `tiendanube`. LinkedIn has no
@@ -53,6 +54,26 @@ month's impressions.
 - Do not add a finer grain to a coarser one: account rows already include
   their campaigns.
 
+## Paid vs organic brand search
+
+`gold_metrics_brand_search_daily` has `source` = `google_ads` rows (`account_id`
+is the ad account, `paid_*` columns) and `search_console` rows (`account_id` is the
+site URL, `organic_*` columns, web search). For one client, filter `account_id` to
+its ad accounts and sites. Branded means the search term contains one of the brand
+terms set on the Search Console connection.
+
+- Report `paid_unclassified_spend_share` with any paid brand number, computed as
+  `SUM(paid_unclassified_spend) / SUM(paid_spend)`. It holds Performance Max,
+  Display, video, search terms Google does not disclose and accounts without
+  brand terms, so it is rarely zero.
+- NULL branded columns mean that nothing could be classified (no brand terms),
+  not that there was no brand traffic.
+- `search_console` rows have no `currency`. To compare the two sides, sum each
+  `source` by date; group paid money by `currency`.
+- Search Console data arrives about three days late: leave the last days out of
+  a paid vs organic comparison. The two sides also use different time zones.
+- Two numbers moving together is not proof that one caused the other.
+
 ## Attribution
 
 Each source keeps its own attribution and date convention, copied from its
@@ -69,6 +90,7 @@ stale for one source while the others are current.
 | Question | Table |
 |---|---|
 | Spend by platform this month, per currency | `gold_metrics_account_daily` |
+| Brand spend on Google Ads against organic brand clicks | `gold_metrics_brand_search_daily` |
 | Which campaigns spent the most across Meta and Google | `gold_metrics_campaign_daily` |
 | Monthly CTR of an ad account | `gold_metrics_account_daily` (sum, then divide) |
 | Store revenue next to ad spend | `gold_metrics_account_daily`, `shopify` / `tiendanube` rows apart from ad rows |

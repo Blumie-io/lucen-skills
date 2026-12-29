@@ -22,6 +22,11 @@
 | `gold_google_ads_pmax_search_term_performance` | campaign / search term / day | Exposed Performance Max queries. Partial |
 | `gold_google_ads_conversion_action_performance` | conversion action / day | Conversion mix. No spend/clicks |
 
+`brand_classification` on the keyword and search-term tables is `branded`,
+`non_branded` or `unclassified`: whether the keyword text or search term
+contains one of the brand terms set on the Search Console connection. With no
+terms, and always for Performance Max, it is `unclassified`.
+
 ## Additive / non-additive
 
 Customer and campaign facts are the totals sources. Device / network / geo
