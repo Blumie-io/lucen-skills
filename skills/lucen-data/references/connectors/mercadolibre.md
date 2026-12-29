@@ -23,8 +23,10 @@ Use these. They are kept current:
 **Which connection brings what.** Orders, sales, stock and reputation need the MercadoLibre
 Commerce connection. A seller connected only through MercadoLibre Ads has the
 `gold_mercadolibre_ads_*` tables and nothing else: that is missing data, not zero sales. Tell
-the user to connect MercadoLibre Commerce. When it is connected, Lucen loads the last 180
-days of orders, whatever the plan, and then each order as it happens.
+the user to connect MercadoLibre Commerce. When it is connected, Lucen loads past orders as
+far back as the org's plan goes (90 days on Free, 6 months on Pro, 12 months from Team up),
+and then each order as it happens. A connection made under another plan keeps the history
+loaded then.
 
 The order tables start when the seller's live sync started (or its backfill): check
 `MIN(order_date)` or `MIN(paid_date)` before reporting an older period. Earlier days are
