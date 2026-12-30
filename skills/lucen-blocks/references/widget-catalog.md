@@ -31,6 +31,28 @@ share lock beats it.
 
 Page icon names (`lucide:<name>`): `bar-chart-3`, `line-chart`, `pie-chart`, `trending-up`, `trending-down`, `activity`, `gauge`, `dollar-sign`, `wallet`, `credit-card`, `coins`, `receipt`, `shopping-cart`, `shopping-bag`, `store`, `package`, `truck`, `tag`, `megaphone`, `target`, `sparkles`, `rocket`, `mail`, `message-square`, `share-2`, `bell`, `users`, `user`, `building-2`, `handshake`, `heart`, `file-text`, `folder`, `bookmark`, `book-open`, `image`, `video`, `camera`, `calendar`, `clock`, `globe`, `monitor`, `smartphone`, `database`, `cloud`, `settings`, `search`, `layout-dashboard`, `map`, `home`, `star`, `flag`, `lightbulb`, `zap`, `award`, `gift`.
 
+### Change it with `set`
+
+A `patch` op `{op: "set", id, fields: {...}}` changes these fields and nothing else on the
+widget. Every widget takes `title`, `subtitle`, `span` and `height`; the rest depends on its type:
+
+| Widget | Also takes |
+|---|---|
+| `timeseries` | `chart`, `stacked`, `legend`, `x_label`, `y_label`, `series_labels`, `series_colors`, `grain` |
+| `bar` | `orientation`, `stacked`, `legend`, `limit`, `sort`, `x_label`, `y_label`, `series_labels`, `series_colors` |
+| `pie` | `donut`, `legend`, `series_colors` |
+| `treemap` | `limit` |
+| `table` | `limit`, `sort`, `column_widths` |
+| `gallery` | `limit`, `sort` |
+| `markdown` | `content` |
+
+A pie takes no `limit` here, because its total is the sum of the slices it is sent.
+`null` puts a field back to its default (`content` has none). A map (`series_labels`,
+`series_colors`) or `sort` is replaced whole, so send every entry you want to keep. The value
+rules are the ones of the widget's section below. `set` never changes what a widget reads
+(`data`, `x`, `y`, `series`, `bind`, `ignores`, `on_click`, `emphasis`, `trend`): send a
+`replace` with the whole node for those.
+
 ### Shared shapes
 
 `ColumnSpec`: `column`, optional `label`, `format` (default `number`), `decimals`

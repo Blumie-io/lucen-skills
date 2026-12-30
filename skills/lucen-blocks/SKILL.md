@@ -1,7 +1,7 @@
 ---
 name: lucen-blocks
 description: "Author Lucen Blocks dashboards over MCP. Trigger when the user wants to create, edit, restyle, or rearrange a Blocks page/dashboard; change chart colours or types; add KPIs with period comparison; compose rows/stacks/markdown; or anything involving upsert_page / get_page / list_pages for Lucen Blocks."
-skill_version: 2026-12-24
+skill_version: 2026-12-30
 # Keep skill_version in sync with `_LUCEN_BLOCKS_SKILL_VERSION` in
 # platform/src/lucen_platform/ai/mcp/server.py.
 ---
@@ -61,7 +61,7 @@ tendencia, por día, over time* → `timeseries`.
 
 **Client.** A page can belong to one of the org's clients. `upsert_page` and `list_pages` take `client` (a client's name or slug; `none` clears it on `upsert_page` and lists pages without one on `list_pages`). An unknown client is an error that lists the real ones, never "no client", so fix the name instead of retrying. A sub-page always has its parent's client: to change it, change the top-level page. With `client` set, `list_pages` returns that client's pages, each marked `client_match` `own`.
 
-`upsert_page` takes exactly one of `spec` or `patch`. `patch` requires `slug` or `page_id`. Ops are keyed by node `id`: `set` (title/subtitle/span/height), `remove`, `move`, `insert`, `replace`, `set_page`. A patch copies the rest of the tree, so an unrelated widget cannot disappear.
+`upsert_page` takes exactly one of `spec` or `patch`. `patch` requires `slug` or `page_id`. Ops are keyed by node `id`: `set` (title, subtitle, span, height and the fields that only change how a widget looks: chart type, stacking, legend, limit, sort, axis titles, series names and colours, markdown `content`; the list per widget is in the widget catalog, "Change it with `set`"), `remove`, `move`, `insert`, `replace`, `set_page`. A patch copies the rest of the tree, so an unrelated widget cannot disappear.
 
 A later full `spec` write reapplies stored span/height (`layout_prefs`) onto surviving node ids. Prefs for ids that are not in the spec you just wrote are dropped, so a deleted widget cannot haunt a later reincarnation of the same id.
 
@@ -76,7 +76,7 @@ To change one widget's width or height, always `patch` a `set`. That updates `la
 - Every page `params` control must reach every widget (query declares the param) or the widget lists it in `data.ignores`
 - Heights are tokens: `sm|md|lg|xl`. Widths are `span` 1–12
 - Prefer named palettes; use `#RRGGBB` only when the user asks for a specific colour
-- **Do not rewrite the PageSpec to change a span, move a widget, retitle, or delete.** Use `patch`.
+- **Do not rewrite the PageSpec to change a span, move a widget, retitle, restyle a chart, edit a text, or delete.** Use `patch`.
 
 ## Colour policy
 
