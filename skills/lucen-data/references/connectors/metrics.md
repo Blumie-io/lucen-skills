@@ -12,6 +12,7 @@ run per day, after that day's source syncs finish.
 | `gold_metrics_ad_group_daily` | source / account / campaign / ad group / day / currency | Ad group (Meta ad set) spend and delivery |
 | `gold_metrics_ad_daily` | source / account / campaign / ad group / ad / day / currency | Ad spend and delivery |
 | `gold_metrics_brand_search_daily` | day / ad account or property / currency | Paid brand search (Google Ads) next to organic brand search (Search Console) |
+| `gold_metrics_campaign_config_daily` | platform / account / level / entity / day | Budget, bid, strategy, target and status that were in force that day, across ad platforms. No delivery |
 
 `source` is the connector id: `meta_marketing`, `google_ads`,
 `tiktok_marketing`, `linkedin_ads`, `shopify`, `tiendanube`. LinkedIn has no
@@ -74,6 +75,29 @@ terms set on the Search Console connection.
   a paid vs organic comparison. The two sides also use different time zones.
 - Two numbers moving together is not proof that one caused the other.
 
+## Campaign settings across platforms
+
+`gold_metrics_campaign_config_daily` is a view over each pack's campaign-settings
+table. Use a pack table when the question is about that platform only. Google's
+pack table is `gold_google_ads_campaign_settings_daily`, not
+`gold_google_ads_campaign_config_daily`.
+
+This view has no `source` column. Filter by `platform`: `google_ads`, `meta_ads`,
+`tiktok_ads`, `linkedin_ads` or `mercadolibre_ads`.
+
+- `fields_not_read` lists the columns this row did not read. An empty list means
+  every watched field was read. NULL means the list was not recorded. A 0 is a
+  value, not "not read", except where that platform treats 0 as none.
+- `changed_fields` NULL is the first read of that entity. Empty `''` means it was
+  compared with the previous read and nothing changed.
+- `date` is the day a change was read, not the day it was made. The change happened
+  between `previous_read_date` and `date`, also when they are consecutive days.
+  `days_since_previous_read` is the length of that gap.
+- Read `budget_lives_on` before adding budgets of campaigns and their children.
+- Every column is a state, not a daily amount. Never add budgets across days,
+  across a campaign and its children, across campaigns that share one budget,
+  or of different currencies. Amounts are in `currency`.
+
 ## Attribution
 
 Each source keeps its own attribution and date convention, copied from its
@@ -92,5 +116,6 @@ stale for one source while the others are current.
 | Spend by platform this month, per currency | `gold_metrics_account_daily` |
 | Brand spend on Google Ads against organic brand clicks | `gold_metrics_brand_search_daily` |
 | Which campaigns spent the most across Meta and Google | `gold_metrics_campaign_daily` |
+| Budget or status of a campaign across ad platforms on a past day | `gold_metrics_campaign_config_daily` |
 | Monthly CTR of an ad account | `gold_metrics_account_daily` (sum, then divide) |
 | Store revenue next to ad spend | `gold_metrics_account_daily`, `shopify` / `tiendanube` rows apart from ad rows |

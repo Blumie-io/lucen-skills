@@ -17,6 +17,7 @@ Use these. They are kept current:
 | `gold_mercadolibre_orders_status_by_region_daily_compat` | placed day / status / cancellation category | Cancelled orders by reason. It has no province |
 | `gold_mercadolibre_order_geography_compat` | order | Shipment id, logistics type (Flex) and delivery province and city; see "Shipments, Flex and delivery zone" |
 | `gold_mercadolibre_ads_campaign_performance` | campaign / day | Product Ads campaigns |
+| `gold_mercadolibre_ads_campaign_config_daily` | campaign / day | Daily budget, strategy, ROAS or ACOS target and status that were in force that day. No bid and no lifetime budget |
 | `gold_mercadolibre_ads_ad_group_performance` | ad group / day | Ad group delivery |
 | `gold_mercadolibre_ads_ad_group_items` | ad group / item | Items in an ad group |
 
@@ -186,6 +187,23 @@ GROUP BY zone
 Product Ads delivery and MercadoLibre orders are separate. There is no
 paid-click attribution window tying an order to an ad in these gold tables.
 
+## Product Ads campaign settings by day
+
+`gold_mercadolibre_ads_campaign_config_daily` has the settings Mercado Libre
+campaigns bring: daily budget, strategy, ROAS or ACOS target, and status.
+`bid` and `total_budget` are always NULL. Budget 0 stays 0. Currency comes
+from the site.
+
+- `fields_not_read` lists the columns this row did not read. An empty list means
+  every watched field was read. NULL means the list was not recorded.
+- `changed_fields` NULL is the first read of that campaign. Empty `''` means it
+  was compared with the previous read and nothing changed.
+- `date` is the day a change was read, not the day it was made. The change happened
+  between `previous_read_date` and `date`, also when they are consecutive days.
+  `days_since_previous_read` is the length of that gap.
+- Every column is a state, not a daily amount. Never add budgets across days,
+  or of different currencies.
+
 ## Typical questions → table
 
 | Question | Table |
@@ -195,6 +213,7 @@ paid-click attribution window tying an order to an ad in these gold tables.
 | Stock, pauses or status on a day | `gold_mercadolibre_item_stock_daily` |
 | Seller reputation | `gold_mercadolibre_seller_reputation_daily` |
 | Ads spend | `gold_mercadolibre_ads_campaign_performance` |
+| Product Ads budget, target or status on a past day | `gold_mercadolibre_ads_campaign_config_daily` |
 | Cancelled orders by product | `gold_mercadolibre_orders_status_daily_compat` with `order_status = 'cancelled'` |
 | Cancelled orders by reason | `gold_mercadolibre_orders_status_by_region_daily_compat` (`cancellation_category`) |
 | Sales by province | `gold_mercadolibre_orders_current` joined to `gold_mercadolibre_order_geography_compat` |

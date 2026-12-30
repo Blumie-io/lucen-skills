@@ -7,6 +7,7 @@
 | `gold_google_ads_customer_performance` | account / day | Account totals |
 | `gold_google_ads_campaign_performance` | campaign / day | Cross-channel campaign truth |
 | `gold_google_ads_campaign_config_daily` | campaign / day | Status, budget, bidding strategy and bid target on each day, and the days they changed. No delivery |
+| `gold_google_ads_campaign_settings_daily` | campaign or ad group / day | Budget, bid, strategy, target and status that were in force that day, in the columns shared with the other ad platforms. No change log |
 | `gold_google_ads_campaign_device_performance` | campaign / device / day | Campaign delivery by device, including Performance Max |
 | `gold_google_ads_campaign_network_performance` | campaign / network / day | Campaign delivery by network, including Performance Max |
 | `gold_google_ads_ad_group_performance` | ad group / day | Conventional campaigns. Not Performance Max |
@@ -74,6 +75,35 @@ day. For the target or budget of a past day, use `target_cpa`, `target_roas` and
 - `budget_changed_at`, `bidding_changed_at` and `status_changed_at` are the last change
   of that kind that day, in the account's time zone. Who made it is not stored.
 
+## Campaign and ad group settings by day
+
+Use `gold_google_ads_campaign_config_daily` when the question is a campaign and
+Google's change log: counts, `*_changed_at`, and Google's own column names.
+Use `gold_google_ads_campaign_settings_daily` when the question is the setting
+that was in force, including ad groups, or a comparison with another platform
+in `gold_metrics_campaign_config_daily`.
+
+- `fields_not_read` lists the columns this row did not read. An empty list means
+  every watched field was read. A 0 budget is a value, not "not read". Google sends 0
+  for a bid or target that does not exist, so those are NULL, never 0.
+- `target_kind` set with `target` NULL: there **is** a target, set by a manager account
+  in a currency Lucen does not know. Say so; do not report "no target". A change of its
+  amount is not in `changed_fields`.
+- `changed_fields` NULL is the first read of that entity. Empty `''` means it was
+  compared with the previous read and nothing changed. An account that only had
+  manual strategies lists `target` as not read, so the day it first shows a
+  target changes `strategy` and not `target`.
+- `date` is the day a change was read, not the day it was made. The change happened
+  between `previous_read_date` and `date`, also when they are consecutive days.
+  `days_since_previous_read` is the length of that gap.
+- Read `budget_lives_on` before adding budgets of campaigns and ad groups. An ad
+  group budget is NULL: the budget lives on the campaign.
+- Every column is a state, not a daily amount. Never add budgets across days,
+  across a campaign and its ad groups, across campaigns that share one budget,
+  or of different currencies. This table does not say
+  which campaigns share a budget: `campaign_budget_id` in
+  `gold_google_ads_campaign_config_daily` does.
+
 ## Attribution
 
 Conversion-action rows carry the **current** attribution and counting
@@ -90,6 +120,7 @@ a native Google Ads report with `*_by_conversion_date` metrics.
 |---|---|
 | Account spend / clicks | `gold_google_ads_customer_performance` |
 | Campaign ranking | `gold_google_ads_campaign_performance` |
-| Budget, target or status on a past day; when it changed | `gold_google_ads_campaign_config_daily` |
+| Budget, target or status on a past day; when Google recorded a change | `gold_google_ads_campaign_config_daily` |
+| Campaign or ad group setting that was in force, including ad groups | `gold_google_ads_campaign_settings_daily` |
 | Performance Max creatives | `gold_google_ads_asset_group_performance` |
 | Age or gender mix | the matching table; never both in one query |

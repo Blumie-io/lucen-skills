@@ -9,6 +9,7 @@ follower balances use separate social reporting.
 |---|---|---|
 | `gold_meta_ads_account_performance` | account / day | Account totals, daily trends, **authoritative reach / frequency / unique clicks** |
 | `gold_meta_ads_campaign_performance` | account / campaign / day | Campaign delivery, spend, status, objective |
+| `gold_meta_ads_campaign_config_daily` | account / campaign or ad set / day | Budget, bid, strategy, minimum ROAS and status that were in force that day. No delivery |
 | `gold_meta_ads_adset_performance` | account / ad set / day | Ad set billing event and optimization goal |
 | `gold_meta_ads_ad_performance` | account / ad / day | Ad / creative, video, CTA. Gallery grain |
 | `gold_meta_ads_action_performance` | ad / day / action type / report time | Six fixed attribution views; conversion values and native purchase ROAS. Context spend repeats across action types |
@@ -76,6 +77,27 @@ followers use `gold_facebook_page_day.followers` when enabled; other returned
 follow/like actions keep their exact action types. Omitted fields stay NULL.
 Reach and frequency are native daily metrics and remain nonadditive.
 
+## Campaign and ad set settings by day
+
+`gold_meta_ads_campaign_config_daily` has the settings that were in force, not
+delivery. Amounts are in the account currency of that day.
+
+- `fields_not_read` lists the columns this row did not read. An empty list means
+  every watched field was read. NULL means the list was not recorded. Meta sends 0
+  for a budget that does not exist, so that budget is NULL, never 0.
+- `delivery_status` is what Meta reports as running, so an ad set that is on inside a
+  paused campaign is `campaign_paused`. NULL on older days means it was not stored yet.
+- `changed_fields` NULL is the first read of that entity. Empty `''` means it was
+  compared with the previous read and nothing changed.
+- `date` is the day a change was read, not the day it was made. The change happened
+  between `previous_read_date` and `date`, also when they are consecutive days.
+  `days_since_previous_read` is the length of that gap.
+- Read `budget_lives_on` before adding budgets of campaigns and ad sets. The
+  budget lives on one of those two levels, never on both.
+- Every column is a state, not a daily amount. Never add budgets across days,
+  across a campaign and its ad sets,
+  or of different currencies.
+
 ## Typical questions → table
 
 | Question | Table |
@@ -83,6 +105,7 @@ Reach and frequency are native daily metrics and remain nonadditive.
 | How much did we spend this week? | Sum spend from `gold_meta_ads_account_performance` |
 | Reach or frequency this week? | Daily values are available; native period reach/frequency require a matching Meta report |
 | Which campaign spent most? | `gold_meta_ads_campaign_performance` |
+| Budget, bid or status of a campaign or ad set on a past day | `gold_meta_ads_campaign_config_daily` |
 | Which ads / creatives? | `gold_meta_ads_ad_performance` |
 | Link clicks at 7-day click? | `gold_meta_ads_action_performance` |
 | Reach by country? | Say native geo-row reach only; account reach is the account table |
