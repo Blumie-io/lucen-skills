@@ -1,7 +1,7 @@
 ---
 name: lucen-blocks
 description: "Author Lucen Blocks dashboards over MCP. Trigger when the user wants to create, edit, restyle, or rearrange a Blocks page/dashboard; change chart colours or types; add KPIs with period comparison; compose rows/stacks/markdown; or anything involving upsert_page / get_page / list_pages for Lucen Blocks."
-skill_version: 2026-12-30
+skill_version: 2026-12-31
 # Keep skill_version in sync with `_LUCEN_BLOCKS_SKILL_VERSION` in
 # platform/src/lucen_platform/ai/mcp/server.py.
 ---
@@ -100,6 +100,10 @@ There is **no** `style` / `css` / `className` field. `"red"` is invalid — use 
   than 30% nulls draws empty bars. Chart a column that has data or filter the nulls.
 - **Broken widget** (`query_failed`): the pinned query does not run. Fix it with
   `save_query` and re-pin, or remove the widget.
+- **Money with no currency under a currency filter** (`currency_without_column`): the page
+  has a currency param and a money column has neither `currency_column` (the query returns
+  `@currency AS currency`) nor `currency`, so the portal writes `$` whatever the viewer
+  picks. See `references/widget-catalog.md`, "Currency".
 - **`format: "number"` on a STRING or date column** is refused when you add it (nothing
   is saved). Use `text`, `date`, or omit `format`.
 

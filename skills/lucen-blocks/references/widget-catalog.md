@@ -80,10 +80,38 @@ Single number + optional period delta.
 
 | Prop | Notes |
 |---|---|
-| `value` | `ColumnSpec` (`column`, `label`, `format`, `decimals`, `direction`, optional `color`) |
+| `value` | `ColumnSpec` (`column`, `label`, `format`, `decimals`, `direction`, optional `color`, `currency`, `currency_column`: see "Currency" under this table) |
 | `compare` | default `true` — needs page `comparison` param |
 | `title` | Shown as uppercase label |
 | `trend` | optional `{ query, x, column }`: a small trend line at the bottom right of the tile. `query` is a saved series query (one row per day, `ORDER BY` the `x` column ascending); `x` is its period column, `column` the value column. The query must take the same page params as any widget query, or the KPI lists them in `data.ignores`. The line follows the page date range and ignores the comparison period. Fewer than three points draws nothing. Colour follows the tile's change: success, danger, or grey when `direction` is `neutral` or comparison is off. No axis, label or tooltip |
+
+### Currency
+
+A money column (`format` `currency` or `currency_compact`) shows a plain `$` unless it says
+its currency. This applies to every `ColumnSpec`, on every widget:
+
+- `currency`: a fixed ISO 4217 code, for a column that is always in one currency
+  (`revenue_usd` → `"currency": "USD"`).
+- `currency_column`: the result column that holds each row's code. Use it when the viewer
+  picks the currency or rows are in different currencies.
+
+For a currency filter, declare a `select` param, return it from the query and name it:
+
+```sql
+SELECT IF(@currency = 'USD', SUM(revenue_usd), SUM(revenue_ars)) AS revenue,
+       @currency AS currency
+FROM ...
+```
+
+```json
+{ "column": "revenue", "format": "currency_compact", "currency_column": "currency" }
+```
+
+Return the column from every query that feeds a money widget, including a `timeseries` or
+`bar` query (`GROUP BY` it, or wrap it in `ANY_VALUE`). The symbol follows the viewer's
+language (es-AR: `US$` and `$`; en: `$` and `ARS`). A null or invalid code, and an axis,
+legend or total over more than one currency, show the number without a symbol. Never add
+amounts of two currencies in SQL.
 
 The trend shares a BigQuery job with another widget only when the query and the resolved params (`ignores`, `bind`) are equal; otherwise it is one extra job. A KPI has no grain toggle, so a trend query that declares `grain` is accepted only when the KPI sets `data.bind: {"grain": "day"}` (the page must declare that param) or the page declares a single-value `select` param named `grain` that the KPI does not list in `data.ignores`. A page `select` param named `grain` also applies to the KPI's own `data.query`, which must then take `grain` too; putting `grain` in `ignores` to avoid that makes the validator refuse the trend. The simplest route is a daily series query with no `grain` param.
 
@@ -258,7 +286,8 @@ the dots), `palette`, `reference_lines`, `on_click`.
 A money breakdown: sales down to what is left, one row per step. Reads the columns of
 **one result row** through `data`. Required: `steps` (2-12). Optional: `format`
 (default `number`; money formats only: `number`, `integer`, `compact`, `currency`,
-`currency_compact`), `decimals`, `palette`.
+`currency_compact`), `decimals`, `currency`, `currency_column` (one currency for the whole
+breakdown, read from the first row; see "Currency" under `kpi`), `palette`.
 
 Each step has a `kind` (`start`, `plus`, `minus`, `total`), a `label` and a `column`:
 
