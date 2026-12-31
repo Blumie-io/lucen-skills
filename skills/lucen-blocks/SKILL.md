@@ -1,7 +1,7 @@
 ---
 name: lucen-blocks
 description: "Author Lucen Blocks dashboards over MCP. Trigger when the user wants to create, edit, restyle, or rearrange a Blocks page/dashboard; change chart colours or types; add KPIs with period comparison; compose rows/stacks/markdown; or anything involving upsert_page / get_page / list_pages for Lucen Blocks."
-skill_version: 2026-12-31
+skill_version: 2027-01-01
 # Keep skill_version in sync with `_LUCEN_BLOCKS_SKILL_VERSION` in
 # platform/src/lucen_platform/ai/mcp/server.py.
 ---
@@ -85,6 +85,10 @@ To change one widget's width or height, always `patch` a `set`. That updates `la
 | `palette: "lucen"\|"ocean"\|"mono"\|"org"` on page or widget | Default / restyle |
 | `emphasis: [{ when, value, means: "good\|bad\|warning\|muted", column? }]` | Threshold colouring (ACOS > 100% → bad). `when` is `above\|at_or_above\|below\|at_or_below\|equals\|not_equals`. Unmatched rows recede to the overflow slate automatically; do not paint them `muted` unless that is the meaning. |
 | `y[].color` or `series_colors: { "meta": "#0C2AEA" }` | User named an exact hex |
+
+Org chart colors: when `list_organizations` returns `brand_colors`, `lucen` (the default) and
+`org` paint with them automatically. Never copy those hex values into a spec. `ocean`, `mono`
+and per-widget hex still win, and a spec cannot ask for the Lucen palette of such an org.
 
 There is **no** `style` / `css` / `className` field. `"red"` is invalid — use `#DC2626` or `means: "bad"`.
 
