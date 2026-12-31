@@ -6,7 +6,7 @@ description: >-
   their business data, metrics, dashboards, SQL over their warehouse, saved
   queries, or gold-layer tables. Requires the Lucen MCP server to be connected
   (read scope to query; write scope to save queries or draft pages).
-skill_version: 2026-12-31
+skill_version: 2027-01-01
 # Keep skill_version in sync with `_LUCEN_DATA_SKILL_VERSION` in
 # platform/src/lucen_platform/ai/mcp/server.py — the MCP `instructions` field
 # reads that constant and tells users to re-install when their local skill
@@ -194,6 +194,17 @@ date window), `columns` (mean, median, percentiles, outliers), `caveats`,
 and `required_notices`. `required_notices` is the caveats joined into one
 string. If it is not empty, quote it verbatim as the first paragraph of
 the answer, before any ranking or recommendation.
+
+The same three tools attach `calendar_events` when the result has dates and the
+organization's country is known: holidays, sales (Hot Sale, CyberMonday, Black
+Friday, gift days) and paydays that overlap them, with the part that overlaps
+(`before`, `during`, `after`).
+
+- Check them before calling a spike or a dip an anomaly. A dip right before a
+  sale (people wait for it) and a slump right after it are expected too.
+- Compare year over year event against event, not the same date: these sales move.
+- The aguinaldo (June and December) moves spending in Argentina.
+- When an event says `estimated`, its date is not confirmed. Say so.
 
 The server also lints the SQL itself (`SUM`/`AVG` of non-additive columns
 such as `reach` / `frequency` / users, `SUM`/`AVG` of ratios such as
