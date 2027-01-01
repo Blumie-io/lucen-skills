@@ -53,8 +53,11 @@ What is the user trying to see?
 │         steps: ColumnSpec[] (min 2) from a **single result row**
 │
 ├─ Where the money goes: sales minus costs down to what is left
-│    └─ waterfall  (steps with kind start / plus / minus / total, from ONE result row;
-│         the total is computed, a null step reads "not set" and the total is partial)
+│    ├─ Finance profit of the page client → waterfall with source: "finance",
+│    │    currency, no data, no steps. The page needs a client.
+│    └─ a query's one result row → waterfall (steps with kind start / plus /
+│         minus / total; the total is computed, a null step reads "not set"
+│         and the total is partial)
 │
 ├─ Which ad creatives, products, or catalog items are working (the user wants to SEE them)
 │    └─ gallery

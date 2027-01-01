@@ -1,6 +1,6 @@
 # Widget catalog
 
-Every data widget needs `data: { query: "<query_version_id>", bind?, ignores? }`.
+Every data widget needs `data: { query: "<query_version_id>", bind?, ignores? }`, except a `waterfall` with `source: "finance"`.
 Precedence of param values is `page` control < widget `bind` < share `locked_params`.
 
 Every node also takes `id` (unique in the page) and `span` (1–12, default `12`,
@@ -330,6 +330,12 @@ Each step has a `kind` (`start`, `plus`, `minus`, `total`), a `label` and a `col
 - A negative total is drawn in the danger colour, a positive one in the success colour.
 - There is no `on_click`, no `sort` and no `limit`. The executor sends only the first
   result row of a query that only waterfalls read. `title`, `subtitle`, `span`, `height` and `metric` work as on every widget.
+
+A waterfall with `source: "finance"` reads E-commerce Finance for the page client. Required: `currency`. Forbidden: `data`, `steps`, `currency_column`. The server sends the Finance lines and the dates. The browser does not compute that total. The page needs a client. Page params it reads: `date_range`, `comparison`, a `channel` whose values are store channels, and one store connection id. A channel or store value Finance cannot apply is named and the profit stays unfiltered by it. A mixed choice of a store channel and another value shows the note and no number. `last_7d` keeps the Blocks 8-day window. SQL widgets use the UTC day; Finance uses the Argentina day, so from 21:00 to 24:00 in Argentina they can differ by one day. The widget prints those dates. Slack reports print only KPIs, so this waterfall is absent there, as every waterfall is today. A public link does not show this widget.
+
+```json
+{"id": "profit", "type": "waterfall", "source": "finance", "currency": "ARS", "title": "Profit"}
+```
 
 ## table
 

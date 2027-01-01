@@ -6,7 +6,7 @@ description: >-
   their business data, metrics, dashboards, SQL over their warehouse, saved
   queries, or gold-layer tables. Requires the Lucen MCP server to be connected
   (read scope to query; write scope to save queries or draft pages).
-skill_version: 2027-01-01
+skill_version: 2027-01-02
 # Keep skill_version in sync with `_LUCEN_DATA_SKILL_VERSION` in
 # platform/src/lucen_platform/ai/mcp/server.py — the MCP `instructions` field
 # reads that constant and tells users to re-install when their local skill
@@ -236,6 +236,11 @@ not name one, ask which organization before calling any other tool — do not
 default to the first one silently.
 
 ## Workflow
+
+**Store profit comes from `get_store_profit`, not from SQL.** For profit,
+earnings or margin after costs of an online store, call it before `find_query`.
+Do not compute it from gold tables or saved queries: they do not have the cost
+settings. If the tool is missing or refuses, say that you cannot give the profit.
 
 0. **`get_server_info` once per session.** Confirm the tools and `contract_version`
    you loaded match the server. Call it again if a tool you expected is missing.
